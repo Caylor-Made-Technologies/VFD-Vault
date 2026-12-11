@@ -9,7 +9,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 export const reducedMotion = () => !!motionQuery?.matches;
 
-const QUIET_MS = 40e3; // pulses rest this long after the last touch, scroll or key
+const QUIET_MS = 8e3; // pulses rest this long after the last touch or key (scrolling doesn't wake them)
 const FRAME_MS = 1000 / 30; // 30 frames a second is plenty for a soft glow
 
 // ---------- the board ----------
@@ -163,7 +163,9 @@ function spawn(from) {
 function frame(now) {
   fx.raf = 0;
   if (!fx.ctx || document.hidden) { fx.last = 0; return; }
-  if (now - fx.last < FRAME_MS) { fx.raf = requestAnimationFrame(frame); return; }
+  if (reducedMotion()) { stop(); return; }
+  // a few ms of slack, so a 60 Hz screen gets a steady 30 and not a jittery 20
+  if (now - fx.last < FRAME_MS - 4) { fx.raf = requestAnimationFrame(frame); return; }
   const dt = fx.last ? Math.min(0.1, (now - fx.last) / 1000) : 0;
   fx.last = now;
   const live = now - fx.lastActive < QUIET_MS;
@@ -190,6 +192,13 @@ function frame(now) {
   else { fx.last = 0; fx.root?.classList.remove('fx-live'); }
 }
 
+function stop() {
+  if (fx.raf) cancelAnimationFrame(fx.raf);
+  fx.raf = 0; fx.last = 0; fx.pulses = [];
+  fx.ctx?.clearRect(0, 0, fx.w, fx.h);
+  fx.root?.classList.remove('fx-live');
+}
+
 function wake() {
   if (!fx.ctx || reducedMotion()) return;
   fx.lastActive = performance.now();
@@ -208,7 +217,7 @@ function build() {
   fx.root.querySelector('.fx-board')?.remove();
   fx.root.prepend(boardSvg(w, h, fx.board));
   if (fx.canvas) {
-    fx.dpr = Math.min(2, window.devicePixelRatio || 1);
+    fx.dpr = 1; // a soft glow needs no retina pixels: a quarter of the memory and fill of a 2x canvas
     fx.canvas.width = Math.round(w * fx.dpr); fx.canvas.height = Math.round(h * fx.dpr);
     fx.canvas.style.width = w + 'px'; fx.canvas.style.height = h + 'px';
     fx.ctx?.setTransform(fx.dpr, 0, 0, fx.dpr, 0, 0);
@@ -241,9 +250,9 @@ export function mountCircuit() {
     clearTimeout(t);
     t = setTimeout(() => { const nw = Math.round(window.innerWidth || 0); if (nw && Math.abs(nw - lastW) > 40) { lastW = nw; build(); } }, 200);
   });
-  for (const ev of ['pointerdown', 'keydown', 'scroll', 'hashchange']) window.addEventListener(ev, wake, { passive: true });
+  for (const ev of ['pointerdown', 'keydown', 'hashchange']) window.addEventListener(ev, wake, { passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
-  motionQuery?.addEventListener?.('change', () => { if (reducedMotion()) { fx.pulses = []; fx.ctx?.clearRect(0, 0, fx.w, fx.h); } });
+  motionQuery?.addEventListener?.('change', () => { if (reducedMotion()) stop(); });
   wake();
   return fx.root;
 }
@@ -266,8 +275,7 @@ export function mountRipple() {
     const r = el.getBoundingClientRect();
     el.style.setProperty('--rx', `${e.clientX - r.left}px`);
     el.style.setProperty('--ry', `${e.clientY - r.top}px`);
-    el.classList.remove('rippling');
-    void el.offsetWidth; // restart the animation on a quick second tap
+    if (el.classList.contains('rippling')) { el.classList.remove('rippling'); void el.offsetWidth; } // a quick second tap restarts it
     el.classList.add('rippling');
     if (el.matches('.btn-primary')) burst(e.clientX, e.clientY, 3);
   }, { passive: true });
@@ -310,19 +318,29 @@ export function powerGauge({ hz = 60, ms = 2400 } = {}) {
     ticks.append(svgEl('line', { x1: 110 + Math.cos(a) * r1, y1: 110 + Math.sin(a) * r1, x2: 110 + Math.cos(a) * r2, y2: 110 + Math.sin(a) * r2, class: long ? 'long' : '' }));
   }
   const track = svgEl('circle', { class: 'gauge-track', cx: 110, cy: 110, r: R });
-  const arc = svgEl('circle', { class: 'gauge-arc', cx: 110, cy: 110, r: R, 'stroke-dasharray': `${C} ${C}`, 'stroke-dashoffset': C, transform: 'rotate(-90 110 110)' });
-  const spin = svgEl('circle', { class: 'gauge-spin', cx: 110, cy: 110, r: 70 });
-  svg.append(ticks, track, arc, spin);
+  const arcAt = (cls) => svgEl('circle', { class: cls, cx: 110, cy: 110, r: R, 'stroke-dasharray': `${C} ${C}`, 'stroke-dashoffset': C, transform: 'rotate(-90 110 110)' });
+  const glow = arcAt('gauge-glow'), arc = arcAt('gauge-arc');
+  svg.append(ticks, track, glow, arc);
+  // The slowly turning dashed ring is a separate picture, so the phone turns it without redrawing.
+  const spin = svgEl('svg', { class: 'gauge-spin', viewBox: '0 0 220 220', 'aria-hidden': 'true', focusable: 'false' });
+  spin.append(svgEl('circle', { cx: 110, cy: 110, r: 70 }));
   const value = h('span', { class: 'gauge-value' }, '0.0');
   const led = h('span', { class: 'gauge-led' });
-  const el = h('div', { class: 'gauge', 'aria-hidden': 'true' }, svg,
+  const el = h('div', { class: 'gauge', 'aria-hidden': 'true' }, spin, svg,
     h('div', { class: 'gauge-face' }, h('span', { class: 'gauge-label' }, 'OUTPUT'), h('span', { class: 'gauge-read' }, value, h('span', { class: 'gauge-unit' }, 'Hz')),
       h('span', { class: 'gauge-state' }, led, h('span', { class: 'gauge-run' }, 'RUN'))));
   const show = (k) => {
     value.textContent = (hz * k).toFixed(1);
-    arc.setAttribute('stroke-dashoffset', String(C * (1 - k)));
+    const off = String(C * (1 - k));
+    arc.setAttribute('stroke-dashoffset', off); glow.setAttribute('stroke-dashoffset', off);
   };
   const done = () => { show(1); el.classList.add('at-speed'); };
+  // At speed: a flash round the ring and a burst of light into the board from the gauge's middle.
+  const arrive = () => {
+    done();
+    const r = el.getBoundingClientRect?.();
+    if (r && r.width) burst(r.left + r.width / 2, r.top + r.height / 2, 6);
+  };
   if (reducedMotion() || typeof requestAnimationFrame !== 'function') { done(); return el; }
   let t0 = 0, waits = 0;
   const step = (now) => {
@@ -331,7 +349,7 @@ export function powerGauge({ hz = 60, ms = 2400 } = {}) {
     t0 ||= now + 250; // a short beat before the drive starts
     const k = Math.max(0, Math.min(1, (now - t0) / ms));
     show(accel(k));
-    if (k < 1) requestAnimationFrame(step); else done();
+    if (k < 1) requestAnimationFrame(step); else arrive();
   };
   requestAnimationFrame(step);
   return el;

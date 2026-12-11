@@ -35,8 +35,9 @@ export function checkView(app, d) {
     const c = counts();
     progress.textContent = c.checked ? `${c.checked} of ${rows.length} checked${c.diff ? `, ${c.diff} different` : ', all matching so far'}` : `${plural(rows.length, 'setting')} to check`;
     save.disabled = !c.checked;
-    meter.style.setProperty('--m-ok', (100 * c.match / rows.length).toFixed(1) + '%');
-    meter.style.setProperty('--m-diff', (100 * c.diff / rows.length).toFixed(1) + '%');
+    const all = rows.length || 1;
+    meter.style.setProperty('--m-ok', (100 * c.match / all).toFixed(1) + '%');
+    meter.style.setProperty('--m-diff', (100 * c.diff / all).toFixed(1) + '%');
   };
 
   const rowEl = (r) => {

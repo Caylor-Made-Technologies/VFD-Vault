@@ -79,8 +79,8 @@ export function listView(app) {
   if (!counts[lastFilter]) lastFilter = 'all';
   const chips = FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, label, , tone]) => {
     // The number is drawn big above its label (CSS), but read as "Critical 2".
-    const n = h('span', { class: 'count' }, String(counts[k]));
-    const b = h('button', { type: 'button', class: 'chip stat', 'data-tone': tone || null, 'aria-pressed': String(k === lastFilter) }, h('span', { class: 'stat-label' }, label), ' ', n);
+    const n = h('span', { class: 'count', 'aria-hidden': 'true' }, String(counts[k]));
+    const b = h('button', { type: 'button', class: 'chip stat', 'data-tone': tone || null, 'aria-pressed': String(k === lastFilter), 'aria-label': `${label} ${counts[k]}` }, h('span', { class: 'stat-label' }, label), ' ', n);
     countUp(n, counts[k]);
     b.addEventListener('click', () => { lastFilter = k; for (const c of chips) c.setAttribute('aria-pressed', String(c === b)); draw(); });
     return b;

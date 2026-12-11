@@ -120,12 +120,18 @@ function loading(on) {
   else document.documentElement.classList.remove('loading');
 }
 /** Each block of a new screen rises in, one after another (none of it under Reduce Motion). */
-function enter(node) { node.classList?.add('enter'); return node; }
+function enter(node) {
+  node.classList?.add('enter');
+  // Only on arrival: a list redrawn later (a search, a filter) shows at once.
+  setTimeout(() => node.classList?.remove('enter'), 900);
+  return node;
+}
 
 let seq = 0;
 let lastHash = location.hash;
 async function render() {
   const my = ++seq;
+  loading(false); // a screen still loading from before this one never leaves its bar running
   const hash = location.hash || '#/';
   const view = document.getElementById('view');
   const [, load, tab] = ROUTES.find(([re]) => re.test(hash)) || [];

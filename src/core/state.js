@@ -45,7 +45,7 @@ export function cleanSettings(s) {
 // same length and order, so a drive that still can't be read is kept aside as it was originally found.
 // 1 -> 2 (app 1.2.0): drives gain wiring/I-O rows, a fault log, checks against the drive and a critical
 // flag; versions gain a label. All start empty, so nothing saved before changes meaning. The saved theme
-// is kept; new installs follow the phone's light or dark setting.
+// is kept. (Since 1.3.0 new installs start dark; Match this phone is still a choice in More.)
 const MIGRATIONS = {
   1: (data) => ({ ...data, schemaVersion: 2, drives: data.drives.map((d) => (d && typeof d === 'object' && !Array.isArray(d) ? { io: [], faults: [], checks: [], critical: false, ...d } : d)) }),
 };

@@ -59,7 +59,15 @@ test('the filters are number tiles that still read as words', async () => {
   await waitFor(() => all.querySelector('.count').textContent === '3', 3000);
   assert.match(all.textContent.replace(/\s+/g, ' ').trim(), /^All 3$/);
   assert.equal(tiles.find((b) => b.textContent.includes('Critical'))?.dataset.tone, 'alarm');
+  // read as its real number even while the digits count up
+  assert.equal(all.getAttribute('aria-label'), 'All 3');
+  assert.equal(all.querySelector('.count').getAttribute('aria-hidden'), 'true');
   assert.deepEqual(await axe(), []);
+});
+
+test('the rise-in plays on arrival only, so a search redraws the list at once', async () => {
+  await waitFor(() => !$('#view > .enter'), 2000);
+  assert.ok($('#view > .stack'));
 });
 
 test('each drive row has a status light that matches its pills', async () => {

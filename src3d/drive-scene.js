@@ -286,11 +286,12 @@ export function mount(canvas, { model, onLost }) {
   // A run: the drive ramps the motor up (its screen counting the hertz, its light blinking), holds speed
   // while current runs down the cable and the board under it glows, then ramps down and stops. Finite,
   // and never shown under Reduce Motion (the gate never loads 3D then).
-  const target = parseFloat(model.readout) || 60;
+  const hz = parseFloat(model.readout);
+  const target = Number.isFinite(hz) ? hz : 60;
   const showsHz = /Hz$/.test(model.readout);
   const ledMat = drive.led.material, ledOn = ledMat.emissiveIntensity;
   const cableTex = cable.material.emissiveMap;
-  const RUN = { up: 1.6, hold: 3.4, down: 2.4 };
+  const RUN = { up: 1.6, hold: 2.2, down: 2.2 };
   let running = false;
   function run() {
     if (running) return;
@@ -321,35 +322,42 @@ export function mount(canvas, { model, onLost }) {
 
   // Drag sideways to turn the pair (up and down still scrolls the page); it eases back when let go.
   let drag = null, spring = false;
-  const down = (e) => { if (e.isPrimary !== false) drag = { x: e.clientX, y: e.clientY, at: performance.now(), r: root.rotation.y, moved: false }; };
+  const down = (e) => {
+    if (e.isPrimary === false || drag) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), r: root.rotation.y, moved: false, scrolled: false };
+  };
   const move = (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id) return;
+    if (e.pointerType === 'mouse' && e.buttons === 0) { up(e); return; } // let go outside the picture
     const dx = e.clientX - drag.x;
+    if (Math.abs(e.clientY - drag.y) > 10) drag.scrolled = true; // a scroll is not a tap
     if (!drag.moved && Math.abs(dx) < 6) return;
     drag.moved = true;
     root.rotation.y = Math.max(-0.75, Math.min(0.75, drag.r + dx * 0.008));
     stage.invalidate();
   };
-  const up = () => {
-    if (!drag) return;
-    const tap = !drag.moved && performance.now() - drag.at < 400;
+  // The browser took the touch to scroll the page: no tap, just ease back.
+  const cancel = (e) => { if (drag && e.pointerId === drag.id) { drag.scrolled = true; up(e); } };
+  const up = (e) => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    const tap = !drag.moved && !drag.scrolled && performance.now() - drag.at < 400;
     drag = null;
     if (tap) { run(); return; }
     if (spring) return;
     spring = true;
-    let e = 0; const r0 = root.rotation.y;
+    let p = 0; const r0 = root.rotation.y;
     stage.animate((dt) => {
       if (drag) { spring = false; return false; }
-      e = Math.min(1, e + dt / 1.1);
-      root.rotation.y = r0 * (1 - (1 - Math.pow(1 - e, 3)));
-      if (e >= 1) spring = false;
-      return e < 1;
+      p = Math.min(1, p + dt / 1.1);
+      root.rotation.y = r0 * (1 - (1 - Math.pow(1 - p, 3)));
+      if (p >= 1) spring = false;
+      return p < 1;
     });
   };
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', move);
   canvas.addEventListener('pointerup', up);
-  canvas.addEventListener('pointercancel', up);
+  canvas.addEventListener('pointercancel', cancel);
 
   stage.warm().then(() => {
     stage.flyTo(REST.pos, REST.look, 1400);
@@ -360,7 +368,7 @@ export function mount(canvas, { model, onLost }) {
     firstFrame: stage.firstFrame,
     frames: stage.frames, stats: stage.stats, workStats: stage.workStats,
     dispose() {
-      for (const [ev, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]]) canvas.removeEventListener(ev, fn);
+      for (const [ev, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', cancel]]) canvas.removeEventListener(ev, fn);
       stage.dispose(); for (const d of disposables) d.dispose();
     },
   };
