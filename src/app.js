@@ -1,0 +1,168 @@
+// VFD Vault: starts the app, holds the record, and routes between screens (hash routes, so a QR label
+// can open one drive: #/drive/<id>). Screens are built from plain DOM in src/ui/.
+import { createStore, askToPersist } from './store.js';
+import { loadState, emptyState } from './core/state.js';
+import { h, icon, toast, ErrorState, Button } from './ui/dom.js';
+import { disposeHero } from './ui/hero.js';
+
+import { VERSION } from './version.js';
+export { VERSION };
+
+const store = createStore();
+const app = {
+  state: emptyState(),
+  store,
+  readOnly: false, // true when the saved data came from a newer app version: never save over it
+  /** Replace one drive (or add it) and save. */
+  async putDrive(drive) {
+    const i = app.state.drives.findIndex((d) => d.id === drive.id);
+    const drives = i < 0 ? [...app.state.drives, drive] : app.state.drives.map((d, j) => (j === i ? drive : d));
+    return app.commit({ ...app.state, drives });
+  },
+  async removeDrive(id) {
+    const d = app.state.drives.find((x) => x.id === id);
+    const ok = await app.commit({ ...app.state, drives: app.state.drives.filter((x) => x.id !== id) });
+    if (ok && d) for (const p of d.photos) await store.deletePhoto(p);
+    return ok;
+  },
+  async commit(next) {
+    if (app.readOnly) { toast('Not saved: this phone has data from a newer version of VFD Vault.', 'alarm'); return false; }
+    const prev = app.state;
+    app.state = next;
+    const ok = await store.save(next);
+    if (!ok) { banner(); toast("Couldn't save on this phone. Your change is only on screen until you reload.", 'alarm'); }
+    else if (store.mode !== 'idb') banner();
+    if (ok && !prev.drives.length && next.drives.length) askToPersist();
+    applyTheme();
+    return ok;
+  },
+  go(hash) { if (location.hash === hash) render(); else location.hash = hash; },
+  get name() { return app.state.settings.name; },
+  /** Set while a screen holds unsaved edits: () => boolean (true = OK to leave). */
+  leaveGuard: null,
+};
+
+function applyTheme() {
+  const t = app.state.settings.theme;
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f4f6fa' : '#0b0f14');
+}
+
+function banner() {
+  const el = document.getElementById('banner');
+  el.replaceChildren();
+  const say = (text) => el.append(h('div', { class: 'banner', role: 'alert' }, icon('alert', 18), h('span', {}, text)));
+  if (app.readOnly) say('This phone has VFD Vault data from a newer version of the app. Reload or update the app before making changes; nothing will be saved until then.');
+  else if (store.mode === 'local') say("This browser blocked the app's main storage, so drives are kept in simpler storage and photos only until you close the app. Install the app or leave private browsing for full storage.");
+  else if (store.mode === 'memory') say("This browser isn't letting VFD Vault save. Changes last only until you close the app. Turn off private browsing, or download a backup before you leave.");
+}
+
+// ---------- routes ----------
+const ROUTES = [
+  [/^#?\/?$/, () => import('./ui/list.js').then((m) => m.listView(app)), 'drives'],
+  [/^#\/new$/, () => import('./ui/form.js').then((m) => m.formView(app, null)), 'new'],
+  [/^#\/drive\/([a-z0-9]+)$/, (id) => withDrive(id, (d) => import('./ui/drive.js').then((m) => m.driveView(app, d))), 'drives'],
+  [/^#\/drive\/([a-z0-9]+)\/edit$/, (id) => withDrive(id, (d) => import('./ui/form.js').then((m) => m.formView(app, d))), 'drives'],
+  [/^#\/drive\/([a-z0-9]+)\/settings$/, (id) => withDrive(id, (d) => import('./ui/editor.js').then((m) => m.editorView(app, d))), 'drives'],
+  [/^#\/drive\/([a-z0-9]+)\/history$/, (id) => withDrive(id, (d) => import('./ui/history.js').then((m) => m.historyView(app, d))), 'drives'],
+  [/^#\/drive\/([a-z0-9]+)\/print$/, (id) => withDrive(id, (d) => import('./ui/print.js').then((m) => m.printView(app, [d]))), 'drives'],
+  [/^#\/print$/, () => import('./ui/print.js').then((m) => m.printView(app, null)), 'drives'],
+  [/^#\/more$/, () => import('./ui/more.js').then((m) => m.moreView(app)), 'more'],
+  [/^#\/(privacy|terms|about)$/, (page) => import('./ui/pages.js').then((m) => m.pageView(app, page)), 'more'],
+];
+
+function withDrive(id, fn) {
+  const d = app.state.drives.find((x) => x.id === id);
+  if (d) return fn(d);
+  return Promise.resolve({
+    title: 'Drive not found',
+    node: h('div', { class: 'stack' }, h('h1', { class: 'sr-only', tabindex: '-1' }, 'Drive not found'), ErrorState({
+      title: "This drive isn't saved on this phone",
+      body: "QR labels open the drive saved on the phone that printed them. On iPhone, the VFD Vault app on your home screen keeps its own storage, separate from Safari: open the app and search the tag. To move drives to another phone, download a backup and restore it there.",
+      action: { label: 'Go to all drives', href: '#/' },
+    })),
+  });
+}
+
+const TABS = [['drives', 'Drives', '#/', 'bolt'], ['new', 'Add drive', '#/new', 'plus'], ['more', 'More', '#/more', 'gear']];
+function renderTabs(active) {
+  const nav = document.getElementById('tabs');
+  nav.replaceChildren(...TABS.map(([key, label, href, ico]) => h('a', { href, 'aria-current': key === active ? 'page' : null }, icon(ico, 22), h('span', {}, label))));
+}
+
+let seq = 0;
+let lastHash = location.hash;
+async function render() {
+  const my = ++seq;
+  const hash = location.hash || '#/';
+  const view = document.getElementById('view');
+  const [, load, tab] = ROUTES.find(([re]) => re.test(hash)) || [];
+  disposeHero();
+  app.leaveGuard = null;
+  if (!load) { location.replace('#/'); return; }
+  renderTabs(tab);
+  try {
+    const args = hash.match(ROUTES.find(([re]) => re.test(hash))[0]).slice(1);
+    const screen = await load(...args);
+    if (my !== seq) return;
+    view.replaceChildren(screen.node);
+    document.title = screen.title ? `${screen.title} · VFD Vault` : 'VFD Vault';
+    app.leaveGuard = screen.leaveGuard || null;
+    window.scrollTo(0, 0);
+    // Move focus to the new screen's heading so screen readers announce it (not on first load).
+    if (booted) (view.querySelector('h1') || view).focus({ preventScroll: true });
+    screen.after?.();
+  } catch (e) {
+    if (my !== seq) return;
+    showCrash(e);
+  }
+  lastHash = hash;
+}
+
+// Unsaved changes: ask before leaving the settings editor or a form.
+window.addEventListener('hashchange', async () => {
+  if (app.leaveGuard && location.hash !== lastHash) {
+    const target = location.hash;
+    history.replaceState(null, '', lastHash || '#/');
+    const ok = await app.leaveGuard();
+    if (!ok) return;
+    app.leaveGuard = null;
+    location.hash = target;
+    return;
+  }
+  render();
+});
+window.addEventListener('beforeunload', (e) => { if (app.leaveGuard) { e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- errors: show a way back, never a blank screen ----------
+function showCrash(err) {
+  console.error(err); // kept for the browser console when debugging
+  const view = document.getElementById('view');
+  view.replaceChildren(ErrorState({
+    title: 'Something went wrong on this screen',
+    body: 'Your saved drives are safe on this phone. Go back to the drive list, or reload the app.',
+    action: { label: 'Go to all drives', onClick: () => { location.hash = '#/'; render(); } },
+    secondary: { label: 'Reload', onClick: () => location.reload() },
+  }));
+}
+window.addEventListener('error', (e) => { if (e.error && booted) toast('Something went wrong. Your saved drives are safe.', 'alarm'); });
+window.addEventListener('unhandledrejection', () => { if (booted) toast('Something went wrong. Your saved drives are safe.', 'alarm'); });
+
+// ---------- start ----------
+let booted = false;
+async function boot() {
+  const { raw } = await store.loadRaw();
+  const r = loadState(raw);
+  app.state = r.state;
+  app.readOnly = !!r.tooNew;
+  applyTheme();
+  banner();
+  await render();
+  booted = true;
+  if (r.dropped) toast(`${r.dropped} saved drive record${r.dropped === 1 ? " couldn't" : "s couldn't"} be read and ${r.dropped === 1 ? 'was' : 'were'} left out.`, 'warn');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+boot().catch(showCrash);
+
+// For tests: the running app (read-only use).
+window.__vfd = { app, render, VERSION, Button };

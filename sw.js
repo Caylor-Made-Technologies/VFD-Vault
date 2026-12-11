@@ -1,0 +1,42 @@
+// VFD Vault service worker. The app opens with no signal: every file it needs is cached on install.
+// Online, it fetches fresh copies (so updates arrive) but gives up after a few seconds on a weak
+// signal and uses the cached copy. The 3D view (3d/drive-scene.js) is cached the first time it loads.
+// Keep VERSION in step with src/version.js (a test checks), and FILES in step with the app's files.
+const VERSION = '1.0.0';
+const CACHE = 'vfd-vault-' + VERSION;
+const FILES = [
+  './', 'index.html', 'app.css', 'ui/caylor-ui.css', 'manifest.webmanifest', 'favicon.ico',
+  'src/app.js', 'src/version.js', 'src/store.js',
+  'src/core/backup.js', 'src/core/csv.js', 'src/core/model.js', 'src/core/state.js', 'src/core/templates.js',
+  'src/ui/art.js', 'src/ui/dom.js', 'src/ui/drive.js', 'src/ui/editor.js', 'src/ui/form.js', 'src/ui/hero.js',
+  'src/ui/history.js', 'src/ui/list.js', 'src/ui/more.js', 'src/ui/pages.js', 'src/ui/print.js', 'src/ui/samples.js',
+  'caylor-ui/vanilla/ui.js', 'caylor-ui/three/support.js', 'vendor/qrcode.mjs',
+  'assets/mark.svg', 'assets/mark-print.svg',
+  'icons/favicon-32.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
+  'fonts/inter-latin-wght-normal.woff2', 'fonts/montserrat-latin-wght-normal.woff2',
+];
+const WAIT_MS = 4000;
+
+self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('activate', (e) => e.waitUntil(
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('vfd-vault-') && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim())));
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  e.respondWith(respond(req));
+});
+
+async function respond(req) {
+  const cache = await caches.open(CACHE);
+  const network = fetch(req).then((res) => {
+    if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+    return res;
+  });
+  const cached = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('index.html') : undefined);
+  if (!cached) return network.catch(() => Response.error());
+  // Prefer the network, but never make someone in a basement wait more than a few seconds.
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), WAIT_MS));
+  return Promise.race([network.catch(() => cached), timeout]);
+}

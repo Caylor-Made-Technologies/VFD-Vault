@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b0f14">
+<meta name="description" content="VFD Vault keeps every drive's settings, for every brand, on your phone: change history, printable sheets and QR labels. Works offline; data stays on the device.">
+<meta property="og:title" content="VFD Vault">
+<meta property="og:description" content="Drive settings log for every brand. Offline, on your phone.">
+<meta property="og:image" content="icons/og-image.png">
+<title>VFD Vault</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="VFD Vault">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="ui/caylor-ui.css">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="src/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#view">Skip to content</a>
+<header class="appbar">
+  <a class="brand" href="#/" aria-label="VFD Vault home">
+    <img class="mark" src="assets/mark.svg" width="34" height="34" alt="">
+    <span class="brand-words"><span class="brand-name">VFD VAULT</span><span class="brand-tag">Drive settings log</span></span>
+  </a>
+</header>
+<main class="app" id="main">
+  <div id="banner"></div>
+  <div id="view" tabindex="-1">
+    <div class="boot" aria-hidden="true"><div class="skeleton boot-1"></div><div class="skeleton boot-2"></div><div class="skeleton boot-2"></div></div>
+    <noscript><p class="noscript">VFD Vault needs JavaScript turned on.</p></noscript>
+  </div>
+</main>
+<nav class="tabs" aria-label="Sections" id="tabs"></nav>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

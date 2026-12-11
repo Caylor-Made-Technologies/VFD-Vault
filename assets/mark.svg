@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title>VFD Vault</title>
+  <g stroke="#3d8bff" stroke-width="3.2">
+    <path d="M60 21V12h13l6-6"/><circle cx="82" cy="3.8" r="3.2"/>
+    <path d="M60 99v9H47l-6 6"/><circle cx="38" cy="116.2" r="3.2"/>
+    <path d="M97 48h6l7-7"/><circle cx="112.4" cy="38.6" r="3.2"/>
+    <path d="M97 72h6l7 7"/><circle cx="112.4" cy="81.4" r="3.2"/>
+    <path d="M87 33l7-7h9"/><circle cx="106.4" cy="26" r="3.2"/>
+    <path d="M87 87l7 7h9"/><circle cx="106.4" cy="94" r="3.2"/>
+  </g>
+  <g stroke="#ffffff">
+    <circle cx="60" cy="60" r="38" stroke-width="6.5"/>
+    <circle cx="60" cy="60" r="27.5" stroke-width="3"/>
+    <rect x="13" y="42" width="9" height="36" rx="2" stroke-width="3.5" fill="#0b0f14"/>
+  </g>
+  <g fill="#0b0f14" stroke="#ffffff" stroke-width="2">
+    <circle cx="60" cy="22" r="3.2"/><circle cx="60" cy="98" r="3.2"/><circle cx="98" cy="60" r="3.2"/>
+  </g>
+  <path d="M43 60c2.8-8.5 5.7-12.7 8.5-12.7S57.2 51.5 60 60s5.7 12.7 8.5 12.7S74.2 68.5 77 60" stroke="#3d8bff" stroke-width="5.5"/>
+</svg>

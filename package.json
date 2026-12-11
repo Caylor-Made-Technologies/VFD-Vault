@@ -1,0 +1,21 @@
+{
+  "name": "vfd-vault",
+  "private": true,
+  "type": "module",
+  "description": "VFD Vault build and test helpers. The app is plain files at the repo root (published as-is).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "icons": "node scripts/icons.mjs",
+    "test": "node --test tests/js/*.test.js tests/ui/*.test.js"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "esbuild": "^0.25.10",
+    "fake-indexeddb": "6.2.9",
+    "jsdom": "31.1.0",
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "2.0.4",
+    "sharp": "0.35.6",
+    "three": "^0.182.0"
+  }
+}
