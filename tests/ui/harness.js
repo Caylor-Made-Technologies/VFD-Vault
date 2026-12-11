@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 export const read = (p) => readFileSync(root + p, 'utf8');
 
 /** Start the app. Returns helpers. `errors` collects anything the page logs as an error. */
-export async function startApp({ url = 'https://vfd.test/?3d=0#/', seed } = {}) {
+export async function startApp({ url = 'https://vfd.test/?3d=0#/', seed, agree = true } = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => errors.push('jsdom: ' + (e.message || e)));
@@ -40,6 +40,12 @@ export async function startApp({ url = 'https://vfd.test/?3d=0#/', seed } = {}) 
   const vfd = await waitFor(() => w.__vfd);
   await waitFor(() => !document.querySelector('#view .boot'));
   await settle();
+  // First open asks to agree to the terms. Most tests are about what comes after, so agree for them.
+  if (agree && document.getElementById('agree')) {
+    document.getElementById('agree').click();
+    await waitFor(() => !document.getElementById('agree'));
+    await settle();
+  }
 
   return {
     dom, w, errors, downloads, vfd, app: vfd.app,

@@ -70,7 +70,7 @@ test('loadState refuses newer data, drops unreadable drives, and defaults an unk
   const r = loadState({ schemaVersion: SCHEMA, drives: [s1, { id: 'x' }, s1], settings: { name: 'Jo', theme: 'neon' } });
   assert.equal(r.state.drives.length, 1);
   assert.equal(r.dropped, 2, 'one broken, one duplicate id');
-  assert.deepEqual(r.state.settings, { name: 'Jo', theme: 'system', lastBackupAt: 0 });
+  assert.deepEqual(r.state.settings, { name: 'Jo', theme: 'system', lastBackupAt: 0, agreedTo: '' });
   assert.equal(loadState({ schemaVersion: SCHEMA + 1, drives: [] }).tooNew, true);
 });
 
@@ -113,4 +113,11 @@ test('backups say they are format 2, so an older app refuses them instead of dro
   const b = makeBackup({ drives: [sample()] });
   assert.equal(b.version, 2);
   assert.equal(parseBackup(JSON.stringify({ ...b, version: 1 })).ok, true, 'older backups still restore');
+});
+
+test('settings keep a valid terms date and drop anything else', async () => {
+  const { cleanSettings } = await import('../../src/core/state.js');
+  assert.equal(cleanSettings({ agreedTo: '2026-12-11' }).agreedTo, '2026-12-11');
+  assert.equal(cleanSettings({ agreedTo: 'yes' }).agreedTo, '');
+  assert.equal(cleanSettings({ agreedTo: 20261211 }).agreedTo, '');
 });

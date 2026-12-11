@@ -8,3 +8,6 @@ exclude:
   - src3d/
   - tests/
   - node_modules/
+  - caylor-ui/react/
+  - caylor-ui/README.md
+  - caylor-ui/VERSION

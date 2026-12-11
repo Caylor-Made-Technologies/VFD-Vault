@@ -5,7 +5,7 @@ import { loadState, emptyState } from './core/state.js';
 import { h, icon, toast, ErrorState, Button, closeSheets, anySheetDirty } from './ui/dom.js';
 import { disposeHero } from './ui/hero.js';
 
-import { VERSION } from './version.js';
+import { VERSION, TERMS_DATE } from './version.js';
 export { VERSION };
 
 const store = createStore();
@@ -13,6 +13,7 @@ const app = {
   state: emptyState(),
   store,
   readOnly: false, // true when the saved data came from a newer app version: never save over it
+  agreedThisVisit: false, // agreed, but the agreement couldn't be saved (newer data or no storage)
   saveFailed: false, // the last save didn't reach storage
   /** Replace one drive (or add it) and save. */
   async putDrive(drive) {
@@ -83,7 +84,7 @@ const ROUTES = [
   [/^#\/drive\/([a-z0-9]+)\/print$/, (id) => withDrive(id, (d) => import('./ui/print.js').then((m) => m.printView(app, [d]))), 'drives'],
   [/^#\/print$/, () => import('./ui/print.js').then((m) => m.printView(app, null)), 'drives'],
   [/^#\/more$/, () => import('./ui/more.js').then((m) => m.moreView(app)), 'more'],
-  [/^#\/(privacy|terms|about)$/, (page) => import('./ui/pages.js').then((m) => m.pageView(app, page)), 'more'],
+  [/^#\/(privacy|terms|about|licenses)$/, (page) => import('./ui/pages.js').then((m) => m.pageView(app, page)), 'more'],
 ];
 
 function withDrive(id, fn) {
@@ -120,6 +121,17 @@ async function render() {
   app.leaveGuard = null;
   app.isDirty = null;
   if (!load) { location.replace('#/'); return; }
+  // Before first use (and again when the terms change), show the terms and ask to agree. The policy pages
+  // stay open so they can be read first; a scanned QR link opens its drive right after.
+  if (!agreed() && !/^#\/(privacy|terms|about|licenses)$/.test(hash)) {
+    document.getElementById('tabs').replaceChildren();
+    view.replaceChildren(agreeScreen());
+    document.title = 'Welcome · VFD Vault';
+    window.scrollTo(0, 0);
+    if (booted) view.querySelector('h1').focus({ preventScroll: true });
+    lastHash = hash;
+    return;
+  }
   renderTabs(tab);
   try {
     const args = hash.match(ROUTES.find(([re]) => re.test(hash))[0]).slice(1);
@@ -195,6 +207,24 @@ function showCrash(err) {
 }
 window.addEventListener('error', (e) => { if (e.error && booted) toast('Something went wrong. Your saved drives are safe.', 'alarm'); });
 window.addEventListener('unhandledrejection', () => { if (booted) toast('Something went wrong. Your saved drives are safe.', 'alarm'); });
+
+const agreed = () => app.agreedThisVisit || app.state.settings.agreedTo === TERMS_DATE;
+function agreeScreen() {
+  const go = Button({ label: 'Get started', variant: 'primary', block: true, onClick: async () => {
+    go.disabled = true;
+    // If the agreement can't be saved (newer data on this phone, or no storage), it holds for this visit.
+    const saved = !app.readOnly && await app.commit({ ...app.state, settings: { ...app.state.settings, agreedTo: TERMS_DATE } });
+    if (!saved) app.agreedThisVisit = true;
+    await render();
+  } });
+  go.id = 'agree';
+  return h('div', { class: 'stack agree' },
+    h('h1', { tabindex: '-1' }, 'Welcome to VFD Vault'),
+    h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free, works offline, and your records never leave your phone unless you share them.'),
+    h('p', { class: 'notice' }, 'VFD Vault is a record-keeping aid. Always check a setting against the drive and its manual before you use it, and follow lockout/tagout.'),
+    h('p', {}, 'By tapping Get started, you agree to the ', h('a', { href: '#/terms' }, 'Terms of use'), ' and confirm you’ve read the ', h('a', { href: '#/privacy' }, 'Privacy policy'), '.'),
+    go);
+}
 
 // ---------- start ----------
 let booted = false;

@@ -179,10 +179,11 @@ test('More: export a spreadsheet and a backup', async () => {
 });
 
 test('policy pages open and say an attorney has not reviewed them yet', async () => {
-  for (const [page, heading] of [['privacy', 'Privacy policy'], ['terms', 'Terms of use'], ['about', 'About VFD Vault']]) {
+  for (const [page, heading] of [['privacy', 'Privacy policy'], ['terms', 'Terms of use'], ['about', 'About VFD Vault'], ['licenses', 'Licenses']]) {
     await go('#/' + page);
     assert.equal($('h1').textContent, heading);
-    if (page !== 'about') assert.match($('.prose').textContent, /not yet reviewed by an attorney/);
+    if (page === 'privacy' || page === 'terms') assert.match($('.prose').textContent, /not yet reviewed by an attorney/);
+    if (page === 'licenses') assert.match($('.prose').textContent, /Permission is hereby granted/);
     await clean(page);
   }
 });

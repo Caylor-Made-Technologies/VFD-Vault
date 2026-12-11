@@ -104,7 +104,7 @@ export function moreView(app) {
     if (!yes) return;
     if (app.readOnly) { toast('Nothing was deleted: this phone has data from a newer version of VFD Vault.', 'alarm'); return; }
     await app.store.clearAll();
-    if (await app.commit({ ...app.state, drives: [], unreadable: [] })) { toast('Everything deleted'); app.go('#/'); }
+    if (await app.commit({ ...app.state, drives: [], unreadable: [], settings: { ...app.state.settings, name: '', lastBackupAt: 0 } })) { toast('Everything deleted'); app.go('#/'); }
   } });
   wipe.disabled = !hasData(app);
   house.append(wipe);
@@ -113,7 +113,8 @@ export function moreView(app) {
   root.append(section('About', Card({}, h('ul', { class: 'link-list' },
     h('li', {}, h('a', { href: '#/about' }, 'About VFD Vault', icon('chevron', 18))),
     h('li', {}, h('a', { href: '#/privacy' }, 'Privacy policy', icon('chevron', 18))),
-    h('li', {}, h('a', { href: '#/terms' }, 'Terms of use', icon('chevron', 18)))))));
+    h('li', {}, h('a', { href: '#/terms' }, 'Terms of use', icon('chevron', 18))),
+    h('li', {}, h('a', { href: '#/licenses' }, 'Licenses', icon('chevron', 18)))))));
 
   root.append(h('footer', { class: 'biz' },
     h('p', {}, h('strong', {}, BUSINESS.name), ` · ${BUSINESS.city}`),

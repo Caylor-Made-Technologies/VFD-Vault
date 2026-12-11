@@ -20,7 +20,7 @@ test('data saved by version 1.0.0 opens exactly as it was saved', () => {
   assert.equal(r.dropped, 0);
   assert.ok(!r.tooNew);
   assert.deepEqual(r.state.drives, v100.drives.map(asUpgraded), 'every drive, revision and setting unchanged; new fields start empty');
-  assert.deepEqual(r.state.settings, { ...v100.settings, lastBackupAt: 0 }, 'the chosen theme is kept');
+  assert.deepEqual(r.state.settings, { ...v100.settings, lastBackupAt: 0, agreedTo: '' }, 'the chosen theme is kept');
   assert.deepEqual(r.state.unreadable, []);
   assert.equal(r.state.schemaVersion, SCHEMA);
 });

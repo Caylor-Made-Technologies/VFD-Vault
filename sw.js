@@ -13,7 +13,7 @@ const FILES = [
   'caylor-ui/vanilla/ui.js', 'caylor-ui/three/support.js', 'vendor/qrcode.mjs',
   'assets/mark.svg', 'assets/mark-print.svg',
   'icons/favicon-32.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
-  'fonts/inter-latin-wght-normal.woff2', 'fonts/montserrat-latin-wght-normal.woff2',
+  'fonts/inter-latin-wght-normal.woff2', 'fonts/montserrat-latin-wght-normal.woff2', 'fonts/Inter-OFL.txt', 'fonts/Montserrat-OFL.txt',
 ];
 const WAIT_MS = 4000;
 

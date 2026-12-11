@@ -6,7 +6,7 @@ export const SCHEMA = 2;
 /** 'system' follows the phone's light or dark setting. */
 export const THEMES = ['system', 'dark', 'light'];
 
-export const emptyState = () => ({ schemaVersion: SCHEMA, drives: [], settings: { name: '', theme: 'system', lastBackupAt: 0 }, unreadable: [] });
+export const emptyState = () => ({ schemaVersion: SCHEMA, drives: [], settings: { name: '', theme: 'system', lastBackupAt: 0, agreedTo: '' }, unreadable: [] });
 
 /** How many unreadable records are kept aside (each exactly as it was found). */
 export const KEEP_UNREADABLE = 5000;
@@ -37,7 +37,8 @@ export function keepAside(list, items) {
 export function cleanSettings(s) {
   const o = s && typeof s === 'object' ? s : {};
   const t = Number.isFinite(o.lastBackupAt) && o.lastBackupAt > 946684800000 && o.lastBackupAt < 4102444800000 ? Math.round(o.lastBackupAt) : 0;
-  return { name: cleanText(o.name, LIMITS.by), theme: THEMES.includes(o.theme) ? o.theme : 'system', lastBackupAt: t };
+  const agreedTo = typeof o.agreedTo === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(o.agreedTo) ? o.agreedTo : '';
+  return { name: cleanText(o.name, LIMITS.by), theme: THEMES.includes(o.theme) ? o.theme : 'system', lastBackupAt: t, agreedTo };
 }
 
 // Forward-only upgrades: MIGRATIONS[n] turns schema n into n + 1. A migration keeps the drives list the
