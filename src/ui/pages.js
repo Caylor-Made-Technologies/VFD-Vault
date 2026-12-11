@@ -54,6 +54,8 @@ const PAGES = {
       ul('Backups and spreadsheets you download. Where they go next (email, a shared drive, a USB stick) is up to you, so treat them like any other work file.',
         'Printed sheets. The QR code on a sheet holds a link to the app and the drive’s ID, not its settings. Someone who scans it sees the drive only if it’s saved on their own phone.',
         'Ordinary web requests. When you open the app, your phone downloads it from the web host that serves it. Like any website, the host can see your IP address and browser type in its logs. The app itself sends nothing else.'),
+      h2('Cookies and other people\u2019s code'),
+      p('The app sets no cookies. A few parts of it were written by others: three.js draws the 3D view, qrcode-generator makes the QR codes, and the Inter and Montserrat typefaces set the text. All of them are copied into the app and run on your phone; none of them sends anything anywhere.'),
       h2('Deleting your data'),
       p('You can delete a single drive from its page, or everything from More › Delete everything on this phone. Clearing your browser’s data for this site, or uninstalling the app, also deletes it. Because we never receive your data, there is nothing for us to delete on our side.'),
       h2('Children'),
