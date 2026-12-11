@@ -2,6 +2,7 @@
 // another. Restored files are treated as untrusted: every field is checked and capped, photos must be
 // real image data, and nothing in the file is ever put into the page as HTML.
 import { cleanDrive, LIMITS } from './model.js';
+import { keepAside } from './state.js';
 
 export const FORMAT = 'vfd-vault-backup';
 export const FORMAT_VERSION = 1;
@@ -14,12 +15,16 @@ const ID_RE = /^[a-z0-9]{6,40}$/;
 export function makeBackup(state, photos = [], now = Date.now()) {
   const photoMap = {};
   for (const p of photos) if (ID_RE.test(p.id) && PHOTO_RE.test(p.dataUrl)) photoMap[p.id] = p.dataUrl;
-  return { format: FORMAT, version: FORMAT_VERSION, app: 'VFD Vault', exportedAt: new Date(now).toISOString(), drives: state.drives, photos: photoMap };
+  const out = { format: FORMAT, version: FORMAT_VERSION, app: 'VFD Vault', exportedAt: new Date(now).toISOString(), drives: state.drives, photos: photoMap };
+  // Records this phone couldn't read go along untouched, so a backup never loses anything.
+  if (state.unreadable?.length) out.unreadable = state.unreadable;
+  return out;
 }
 
 /**
  * Reads a backup file's text.
- * @returns {{ ok: true, drives: object[], photos: Map<string,string>, skipped: number, exportedAt: string } | { ok: false, error: string }}
+ * @returns {{ ok: true, drives: object[], photos: Map<string,string>, skipped: number, unreadable: any[], exportedAt: string } | { ok: false, error: string }}
+ *   unreadable: the skipped drives and any records the backup already kept aside, exactly as found.
  */
 export function parseBackup(text, now = Date.now()) {
   if (typeof text !== 'string' || !text.trim()) return { ok: false, error: 'The file is empty.' };
@@ -34,16 +39,16 @@ export function parseBackup(text, now = Date.now()) {
       if (ID_RE.test(id) && typeof url === 'string' && url.length <= MAX_PHOTO_CHARS && PHOTO_RE.test(url)) photos.set(id, url);
     }
   }
-  const drives = [], seen = new Set();
-  let skipped = 0;
+  const drives = [], seen = new Set(), bad = [];
   for (const d of Array.isArray(data.drives) ? data.drives : []) {
     const c = cleanDrive(d, now);
-    if (!c || seen.has(c.id)) { skipped++; continue; }
+    if (!c || seen.has(c.id)) { bad.push(d); continue; }
     seen.add(c.id);
     drives.push(c);
   }
-  if (!drives.length && !skipped) return { ok: false, error: 'That backup has no drives in it.' };
-  return { ok: true, drives, photos, skipped, exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt.slice(0, 40) : '' };
+  const unreadable = keepAside(Array.isArray(data.unreadable) ? data.unreadable : [], bad);
+  if (!drives.length && !unreadable.length) return { ok: false, error: 'That backup has no drives in it.' };
+  return { ok: true, drives, photos, skipped: bad.length, unreadable, exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt.slice(0, 40) : '' };
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

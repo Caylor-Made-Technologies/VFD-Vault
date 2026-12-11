@@ -40,6 +40,9 @@ const app = {
   get name() { return app.state.settings.name; },
   /** Set while a screen holds unsaved edits: () => boolean (true = OK to leave). */
   leaveGuard: null,
+  /** A newer version of the app has taken over: load it at the next screen change. */
+  updateReady: false,
+  reload() { location.reload(); },
 };
 
 function applyTheme() {
@@ -98,6 +101,10 @@ async function render() {
   const view = document.getElementById('view');
   const [, load, tab] = ROUTES.find(([re]) => re.test(hash)) || [];
   disposeHero();
+  // A new version arrived while the app was open: switch now, between screens, where nothing typed can be
+  // lost (any unsaved edits were already confirmed by the leave guard). Never in memory-only mode, where a
+  // reload would lose the drives.
+  if (app.updateReady && booted && store.mode !== 'memory') { app.updateReady = false; app.reload(); return; }
   app.leaveGuard = null;
   if (!load) { location.replace('#/'); return; }
   renderTabs(tab);
@@ -159,8 +166,18 @@ async function boot() {
   banner();
   await render();
   booted = true;
-  if (r.dropped) toast(`${r.dropped} saved drive record${r.dropped === 1 ? " couldn't" : "s couldn't"} be read and ${r.dropped === 1 ? 'was' : 'were'} left out.`, 'warn');
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (r.dropped) toast(`${r.dropped} saved drive record${r.dropped === 1 ? " couldn't" : "s couldn't"} be read. ${r.dropped === 1 ? "It's" : "They're"} kept as found and go into your backups (see More).`, 'warn');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') watchForUpdates(navigator.serviceWorker);
+}
+
+// Offline files and updates. An app kept on a home screen can stay open for weeks, so look for a new
+// version each time it comes back to the screen; when one takes over, it loads at the next screen change.
+function watchForUpdates(sw) {
+  const hadController = !!sw.controller; // first install also fires controllerchange: that is not an update
+  sw.addEventListener('controllerchange', () => { if (hadController) app.updateReady = true; });
+  sw.register('sw.js').then((reg) => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
 }
 boot().catch(showCrash);
 

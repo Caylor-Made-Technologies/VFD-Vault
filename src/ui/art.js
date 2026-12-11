@@ -47,9 +47,6 @@ export function driveArt(drive) {
   el('ellipse', { cx: 82, cy: 184, rx: 62, ry: 7, class: 'a-shadow' }, svg);
   el('ellipse', { cx: 262, cy: 184, rx: 86, ry: 8, class: 'a-shadow' }, svg);
 
-  // cable from the drive's bottom to the motor's terminal box
-  el('path', { d: 'M100 172 C100 196 150 196 170 150 S 222 70 236 74', class: 'a-cable' }, svg);
-
   // the drive
   const g = el('g', { class: 'a-drive' }, svg);
   for (let i = 0; i < 7; i++) el('rect', { x: 38 + i * 13, y: 12, width: 7, height: 12, rx: 2, class: 'a-fin' }, g);
@@ -67,6 +64,7 @@ export function driveArt(drive) {
   // terminal cover with vent slots
   for (let i = 0; i < 4; i++) el('rect', { x: 46, y: 140 + i * 7, width: 50, height: 3, rx: 1.5, class: 'a-slot' }, g);
   if (m.brand) text(g, 82, 170, m.brand, 'a-brand');
+  el('rect', { x: 134, y: 155, width: 8, height: 11, rx: 1.5, class: 'a-gland' }, g);
 
   // the motor
   const mo = el('g', { class: 'a-motor' }, svg);
@@ -74,14 +72,20 @@ export function driveArt(drive) {
   el('rect', { x: 206, y: 142, width: 14, height: 34, class: 'a-foot' }, mo);
   el('rect', { x: 292, y: 142, width: 14, height: 34, class: 'a-foot' }, mo);
   el('rect', { x: 186, y: 86, width: 140, height: 62, rx: 12, class: 'a-mbody' }, mo);
-  for (let i = 0; i < 9; i++) el('rect', { x: 200 + i * 13, y: 82, width: 6, height: 70, rx: 3, class: 'a-rib' }, mo);
+  // cooling ribs run the length of the frame, as on a real fan-cooled motor
+  for (let i = 0; i < 5; i++) el('rect', { x: 190, y: 92 + i * 12, width: 132, height: 4, rx: 2, class: 'a-rib' }, mo);
   el('rect', { x: 186, y: 86, width: 140, height: 62, rx: 12, fill: 'url(#art-shine)' }, mo);
   el('rect', { x: 166, y: 92, width: 24, height: 50, rx: 8, class: 'a-fan' }, mo);
   for (let i = 0; i < 4; i++) el('rect', { x: 170, y: 99 + i * 10, width: 16, height: 3, rx: 1.5, class: 'a-slot' }, mo);
   el('rect', { x: 324, y: 98, width: 10, height: 38, rx: 4, class: 'a-bell' }, mo);
   el('rect', { x: 334, y: 112, width: 20, height: 10, rx: 2, class: 'a-shaft' }, mo);
-  el('rect', { x: 222, y: 64, width: 30, height: 22, rx: 4, class: 'a-tbox' }, mo);
   el('rect', { x: 262, y: 100, width: 40, height: 26, rx: 2, class: 'a-plate' }, mo);
   if (m.motorLabel) text(mo, 282, 117, m.motorLabel, 'a-plate-text');
+  // terminal box on the motor's near side; the cable comes up into its gland from the floor
+  el('rect', { x: 212, y: 98, width: 34, height: 30, rx: 4, class: 'a-tbox' }, mo);
+  el('rect', { x: 224, y: 128, width: 10, height: 7, rx: 1.5, class: 'a-gland' }, mo);
+
+  // cable from the drive's side gland, along the floor, up into the motor's terminal box
+  el('path', { d: 'M142 160 C158 160 156 188 176 189 S 229 186 229 136', class: 'a-cable' }, svg);
   return svg;
 }

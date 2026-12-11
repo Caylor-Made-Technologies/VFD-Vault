@@ -6,7 +6,9 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "icons": "node scripts/icons.mjs",
-    "test": "node --test tests/js/*.test.js tests/ui/*.test.js"
+    "test": "node --test tests/js/*.test.js tests/ui/*.test.js",
+    "verify": "node scripts/verify.mjs",
+    "preview3d": "node scripts/preview3d.mjs"
   },
   "devDependencies": {
     "axe-core": "4.14.1",

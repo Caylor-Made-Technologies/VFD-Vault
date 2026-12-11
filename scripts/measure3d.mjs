@@ -1,0 +1,14 @@
+import { JSDOM } from 'jsdom';
+const dom = new JSDOM('<!doctype html><body></body>');
+globalThis.window = dom.window; globalThis.document = dom.window.document;
+const noop=()=>{}; const ctx=new Proxy({}, {get:(_,k)=>k==='measureText'?()=>({width:10}):k.startsWith('create')?()=>({addColorStop:noop}):noop,set:()=>true});
+dom.window.HTMLCanvasElement.prototype.getContext=()=>ctx;
+const THREE = await import('three');
+const { buildScene, VIEW } = await import('../src3d/drive-scene.js');
+const { root } = buildScene({ tag:'X', readout:'1', led:'ok', motorLabel:'1' });
+root.updateMatrixWorld(true);
+const pos = JSON.parse(process.argv[2]||'null') || VIEW.rest, look = JSON.parse(process.argv[3]||'null') || VIEW.look;
+const cam = new THREE.PerspectiveCamera(VIEW.fov, 1.8, 0.1, 200); cam.position.set(...pos); cam.lookAt(new THREE.Vector3(...look)); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+let mn=[9,9], mx=[-9,-9], v=new THREE.Vector3(), calls=0, tris=0;
+root.traverse(o=>{ if(!o.isMesh) return; calls++; const g=o.geometry; tris += (g.index? g.index.count: g.attributes.position.count)/3; if(o.userData.shadow) return; const p=g.attributes.position; for(let i=0;i<p.count;i++){ v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).project(cam); mn[0]=Math.min(mn[0],v.x); mn[1]=Math.min(mn[1],v.y); mx[0]=Math.max(mx[0],v.x); mx[1]=Math.max(mx[1],v.y);} });
+console.log({ x:[mn[0].toFixed(3), mx[0].toFixed(3)], y:[mn[1].toFixed(3), mx[1].toFixed(3)], calls, tris:Math.round(tris) });

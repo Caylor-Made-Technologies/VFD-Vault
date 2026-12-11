@@ -2,7 +2,7 @@
 // Online, it fetches fresh copies (so updates arrive) but gives up after a few seconds on a weak
 // signal and uses the cached copy. The 3D view (3d/drive-scene.js) is cached the first time it loads.
 // Keep VERSION in step with src/version.js (a test checks), and FILES in step with the app's files.
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'vfd-vault-' + VERSION;
 const FILES = [
   './', 'index.html', 'app.css', 'ui/caylor-ui.css', 'manifest.webmanifest', 'favicon.ico',

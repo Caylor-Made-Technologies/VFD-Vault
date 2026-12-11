@@ -35,7 +35,7 @@ export async function startApp({ url = 'https://vfd.test/?3d=0#/', seed } = {}) 
   Object.defineProperty(globalThis, 'localStorage', { value: w.localStorage, configurable: true, writable: true });
   globalThis.indexedDB = globalThis.indexedDB; // from fake-indexeddb/auto
 
-  if (seed) await seed();
+  if (seed) await seed(w);
   await import('../../src/app.js');
   const vfd = await waitFor(() => w.__vfd);
   await waitFor(() => !document.querySelector('#view .boot'));

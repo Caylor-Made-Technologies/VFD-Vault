@@ -24,6 +24,7 @@ The full history, decisions, and next steps for this project live in the
 - Strict CSP: no inline scripts or styles, no outside requests. Keep it that way.
 - Saved data is versioned (`src/core/state.js`, SCHEMA). Never change the shape without a migration and a test.
 - Settings history is append-only. Never edit or drop an old version.
-- Run `npm test` before every commit. Bump `src/version.js` and `sw.js` VERSION together when app files change.
+- Run `npm run verify` before every commit (tests, coverage floor, size budgets, built files current). Bump `src/version.js` and `sw.js` VERSION together when app files change.
+- Colors live only in the token blocks at the top of `app.css` and in `caylor-ui/`; a test fails on a raw color anywhere else. The drawing and the 3D share the motor, terminal box and gland colors.
 - Jonathon is usually on his phone: keep explanations short.
 - No Claude or Anthropic naming anywhere: no "Co-Authored-By: Claude" or session links in commits or PRs, no `claude/` branch names, no "Generated with Claude" text, no mentions in site files. `_config.yml` keeps this file off the live site.

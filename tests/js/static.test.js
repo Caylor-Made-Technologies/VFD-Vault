@@ -82,7 +82,9 @@ function over(rgba, bg) {
 function tokens(theme) {
   const css = read('caylor-ui/tokens.css') + read('app.css');
   const pick = (block) => Object.fromEntries([...block.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
-  const dark = pick(css.match(/:root, \.theme-dark \{([\s\S]*?)\n\}/)[1]);
+  const app = [...read('app.css').matchAll(/^:root \{([\s\S]*?)\n\}/gm)].reduce((o, m) => ({ ...o, ...pick(m[1]) }), {});
+  const dark = { ...pick(css.match(/:root, \.theme-dark \{([\s\S]*?)\n\}/)[1]), ...app };
+  for (const [k, v] of Object.entries(dark)) { const ref = /^var\(--([a-z0-9-]+)\)$/.exec(v); if (ref) dark[k] = dark[ref[1]]; }
   if (theme === 'dark') return dark;
   const light = [...css.matchAll(/:root\[data-theme='light'\][^{]*\{([\s\S]*?)\}/g)].reduce((o, m) => ({ ...o, ...pick(m[1]) }), {});
   return { ...dark, ...light };
@@ -102,15 +104,19 @@ for (const theme of ['dark', 'light']) {
     check(t['accent-text'], over(t['accent-soft'], t.surface), 'accent pill');
     check(t['text-heading'], over(t['warn-soft'], t.bg), 'banner text');
     check(t['on-accent'], t['accent-strong'], 'primary button');
+    check(t['on-alarm'], t['alarm-fill'], 'delete button and alarm toast');
     assert.deepEqual(fails, []);
   });
 }
 
 test('the print sheet is dark on white with readable small text', () => {
-  for (const c of ['#111', '#444', '#555']) {
-    const full = '#' + c.slice(1).split('').map((x) => x + x).join('');
-    assert.ok(ratio(full, '#ffffff') >= 7, `${c} on white`);
+  const t = tokens('dark');
+  const full = (c) => (c.length === 4 ? '#' + c.slice(1).split('').map((x) => x + x).join('') : c);
+  assert.equal(full(t.paper), '#ffffff');
+  for (const k of ['paper-ink', 'paper-ink-strong', 'paper-ink-2', 'paper-ink-3']) {
+    assert.ok(ratio(full(t[k]), full(t.paper)) >= 7, `${k} on paper`);
   }
+  assert.ok(ratio(full(t['paper-ink']), full(t['paper-head'])) >= 7, 'table heading on its tint');
 });
 
 test('relative paths only in the manifest, so the app works from any folder', () => {

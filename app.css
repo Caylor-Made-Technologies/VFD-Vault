@@ -4,8 +4,51 @@
 @font-face { font-family: "Inter"; src: url("fonts/inter-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: "Montserrat"; src: url("fonts/montserrat-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
+:root {
+  /* App tokens. The only raw colors in this file live in these two blocks (tests/js/tokens.test.js). */
+  --on-alarm: #fff; --alarm-fill: var(--alarm);
+  /* The flat drive drawing: real-world part colors, the same in both themes, matched to the 3D scene. */
+  --art-shadow: #000;
+  --art-cable: #3a4350;
+  --art-dark-part: #3a4452;
+  --art-drive: #e6eaf0;
+  --art-drive-line: #9aa5b4;
+  --art-panel: #1b222c;
+  --art-lcd: #0a2a4f;
+  --art-blue: #3d8bff;
+  --art-lcd-tag: #9cc6ff;
+  --art-lcd-text: #ffffff;
+  --art-run-key: #1b63eb;
+  --art-led-ring: rgba(0, 0, 0, 0.4);
+  --art-led-ok: #3ddc97;
+  --art-led-warn: #ffb547;
+  --art-led-alarm: #ff6b6b;
+  --art-muted: #4b5563;
+  --art-foot: #2b323c;
+  --art-motor: #2f6fbf;
+  --art-motor-rib: #285fa6;
+  --art-motor-bell: #3b7dd0;
+  --art-shaft: #b7c0cc;
+  --art-tbox: #2a5d9f;
+  --art-tbox-line: #1d4478;
+  --art-gland: #6b7685;
+  --art-plate: #d6dde6;
+  --art-plate-line: #8f9aa8;
+  /* Printed panel-door sheets: black on white paper, whatever the screen theme. */
+  --paper: #fff;
+  --paper-ink: #111;
+  --paper-ink-strong: #0b0f14;
+  --paper-ink-2: #444;
+  --paper-ink-3: #555;
+  --paper-rule: #999;
+  --paper-rule-light: #bbb;
+  --paper-head: #eef1f5;
+  --paper-ink-print: #000;
+}
+
 /* Light theme: status colors and accent text darkened so they keep AA contrast on white. */
 :root[data-theme='light'] {
+  --alarm-fill: #b42020;
   --accent-text: #1b56c9;
   --ok: #0d7a4c; --ok-soft: rgba(13, 122, 76, 0.1);
   --warn: #8f5600; --warn-soft: rgba(196, 122, 0, 0.12);
@@ -71,8 +114,8 @@ p { margin: 0; }
   max-width: calc(100% - 32px); width: max-content; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md);
   background: var(--text-heading); color: var(--bg); font-weight: 600; box-shadow: var(--elev-3);
 }
-#toast[data-tone='alarm'] { background: var(--alarm); color: #fff; }
-:root[data-theme='light'] #toast[data-tone='alarm'] { background: #b42020; }
+#toast[data-tone='alarm'] { background: var(--alarm-fill); color: var(--on-alarm); }
+
 @media (prefers-reduced-motion: no-preference) { #toast:not([hidden]) { animation: toast-in var(--dur) var(--ease-spring); } }
 @keyframes toast-in { from { transform: translate(-50%, 12px); opacity: 0; } }
 
@@ -160,34 +203,34 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-full { width: 100%; height: auto; border-radius: var(--radius-md); margin-bottom: var(--space-3); display: block; }
 .danger-zone { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px dashed var(--border-strong); }
-.btn[data-armed] { background: var(--alarm); color: #fff; border-color: var(--alarm); }
-:root[data-theme='light'] .btn[data-armed] { background: #b42020; }
+.btn[data-armed] { background: var(--alarm-fill); color: var(--on-alarm); border-color: var(--alarm-fill); }
 
 /* ---------- the drive drawing (also the fallback under the 3D scene) ---------- */
 .drive-art { display: block; padding: 4% 3%; }
-.a-shadow { fill: #000; opacity: 0.35; }
-.a-cable { fill: none; stroke: #3a4350; stroke-width: 6; stroke-linecap: round; }
-.a-fin { fill: #3a4452; }
-.a-body { fill: #e6eaf0; stroke: #9aa5b4; stroke-width: 1; }
-.a-panel { fill: #1b222c; }
-.a-lcd { fill: #0a2a4f; stroke: #3d8bff; stroke-width: 1; }
-.a-lcd-tag { fill: #9cc6ff; font: 700 9px var(--font-mono); letter-spacing: 0.04em; }
-.a-lcd-read { fill: #ffffff; font: 700 11px var(--font-mono); }
-.a-key { fill: #3a4452; }
-.a-key-run { fill: #1b63eb; }
-.a-led { stroke: rgba(0, 0, 0, 0.4); stroke-width: 1; }
-.a-led-ok { fill: #3ddc97; } .a-led-warn { fill: #ffb547; } .a-led-alarm { fill: #ff6b6b; } .a-led-idle { fill: #3d8bff; } .a-led-off { fill: #4b5563; }
-.a-slot { fill: #9aa5b4; }
-.a-brand { fill: #4b5563; font: 700 8px var(--font-head); letter-spacing: 0.12em; text-transform: uppercase; }
-.a-foot { fill: #2b323c; }
-.a-mbody { fill: #2f6fbf; }
-.a-rib { fill: #285fa6; }
-.a-fan { fill: #3a4452; }
-.a-bell { fill: #3b7dd0; }
-.a-shaft { fill: #b7c0cc; }
-.a-tbox { fill: #2a5d9f; stroke: #1d4478; stroke-width: 1; }
-.a-plate { fill: #d6dde6; stroke: #8f9aa8; stroke-width: 0.6; }
-.a-plate-text { fill: #1b222c; font: 700 9px var(--font-mono); }
+.a-shadow { fill: var(--art-shadow); opacity: 0.35; }
+.a-cable { fill: none; stroke: var(--art-cable); stroke-width: 6; stroke-linecap: round; }
+.a-fin { fill: var(--art-dark-part); }
+.a-body { fill: var(--art-drive); stroke: var(--art-drive-line); stroke-width: 1; }
+.a-panel { fill: var(--art-panel); }
+.a-lcd { fill: var(--art-lcd); stroke: var(--art-blue); stroke-width: 1; }
+.a-lcd-tag { fill: var(--art-lcd-tag); font: 700 9px var(--font-mono); letter-spacing: 0.04em; }
+.a-lcd-read { fill: var(--art-lcd-text); font: 700 11px var(--font-mono); }
+.a-key { fill: var(--art-dark-part); }
+.a-key-run { fill: var(--art-run-key); }
+.a-led { stroke: var(--art-led-ring); stroke-width: 1; }
+.a-led-ok { fill: var(--art-led-ok); } .a-led-warn { fill: var(--art-led-warn); } .a-led-alarm { fill: var(--art-led-alarm); } .a-led-idle { fill: var(--art-blue); } .a-led-off { fill: var(--art-muted); }
+.a-slot { fill: var(--art-drive-line); }
+.a-brand { fill: var(--art-muted); font: 700 8px var(--font-head); letter-spacing: 0.12em; text-transform: uppercase; }
+.a-foot { fill: var(--art-foot); }
+.a-mbody { fill: var(--art-motor); }
+.a-rib { fill: var(--art-motor-rib); }
+.a-fan { fill: var(--art-dark-part); }
+.a-bell { fill: var(--art-motor-bell); }
+.a-shaft { fill: var(--art-shaft); }
+.a-tbox { fill: var(--art-tbox); stroke: var(--art-tbox-line); stroke-width: 1; }
+.a-gland { fill: var(--art-gland); }
+.a-plate { fill: var(--art-plate); stroke: var(--art-plate-line); stroke-width: 0.6; }
+.a-plate-text { fill: var(--art-panel); font: 700 9px var(--font-mono); }
 :root[data-theme='light'] .a-shadow { opacity: 0.14; }
 
 /* ---------- forms ---------- */
@@ -274,40 +317,40 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 /* ---------- sheets for printing (shown on screen as a paper preview) ---------- */
 .sheets { display: flex; flex-direction: column; gap: var(--space-5); }
 .sheet-page {
-  background: #fff; color: #111; border-radius: var(--radius-md); box-shadow: var(--elev-3); padding: 22px 22px 16px;
+  background: var(--paper); color: var(--paper-ink); border-radius: var(--radius-md); box-shadow: var(--elev-3); padding: 22px 22px 16px;
   font: 13px/1.4 var(--font-body); display: flex; flex-direction: column; gap: 10px;
 }
-.sheet-page h2 { color: #0b0f14; }
-.sp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 2px solid #0b0f14; padding-bottom: 8px; }
-.sp-brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-head); font-weight: 800; letter-spacing: 0.06em; font-size: 11px; color: #0b0f14; }
-.sp-printed { font-size: 11px; color: #444; }
+.sheet-page h2 { color: var(--paper-ink-strong); }
+.sp-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 2px solid var(--paper-ink-strong); padding-bottom: 8px; }
+.sp-brand { display: flex; align-items: center; gap: 8px; font-family: var(--font-head); font-weight: 800; letter-spacing: 0.06em; font-size: 11px; color: var(--paper-ink-strong); }
+.sp-printed { font-size: 11px; color: var(--paper-ink-2); }
 .sp-top { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; }
 .sp-tag { font-size: 30px; font-weight: 800; line-height: 1.05; overflow-wrap: anywhere; }
 .sp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 6px 0 0; }
-.sp-facts dt { color: #555; }
+.sp-facts dt { color: var(--paper-ink-3); }
 .sp-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sp-motor { margin-top: 4px; }
 .sp-qr { margin: 0; width: 132px; text-align: center; }
 .sp-qr .qr { width: 132px; height: 132px; display: block; }
-.sp-qr figcaption { font-size: 9px; color: #444; line-height: 1.25; margin-top: 2px; }
+.sp-qr figcaption { font-size: 9px; color: var(--paper-ink-2); line-height: 1.25; margin-top: 2px; }
 .sp-table { font-size: 12.5px; }
-.sp-table caption { text-align: left; font-weight: 700; padding-bottom: 4px; caption-side: top; color: #111; }
-.sp-table th, .sp-table td { border: 1px solid #999; padding: 4px 6px; text-align: left; vertical-align: top; }
-.sp-table th { background: #eef1f5; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-.sp-table .code { color: #0b0f14; font-weight: 700; }
+.sp-table caption { text-align: left; font-weight: 700; padding-bottom: 4px; caption-side: top; color: var(--paper-ink); }
+.sp-table th, .sp-table td { border: 1px solid var(--paper-rule); padding: 4px 6px; text-align: left; vertical-align: top; }
+.sp-table th { background: var(--paper-head); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+.sp-table .code { color: var(--paper-ink-strong); font-weight: 700; }
 .sp-table .val { font-family: var(--font-mono); font-weight: 700; }
 .sp-why, .sp-notes { overflow-wrap: anywhere; white-space: pre-wrap; }
-.sp-none { font-style: italic; color: #444; }
-.sp-label { margin-top: 6px; display: flex; gap: 10px; align-items: center; border: 1.5px dashed #555; border-radius: 6px; padding: 8px; width: max-content; max-width: 100%; }
+.sp-none { font-style: italic; color: var(--paper-ink-2); }
+.sp-label { margin-top: 6px; display: flex; gap: 10px; align-items: center; border: 1.5px dashed var(--paper-ink-3); border-radius: 6px; padding: 8px; width: max-content; max-width: 100%; }
 .sp-label .qr { width: 72px; height: 72px; flex: none; }
 .sp-label div { display: flex; flex-direction: column; gap: 1px; font-size: 11px; }
 .sp-label strong { font-size: 16px; }
-.sp-foot { margin-top: auto; border-top: 1px solid #bbb; padding-top: 6px; font-size: 9.5px; color: #444; }
+.sp-foot { margin-top: auto; border-top: 1px solid var(--paper-rule-light); padding-top: 6px; font-size: 9.5px; color: var(--paper-ink-2); }
 
 @media print {
   @page { size: letter; margin: 0.5in; }
   :root, :root[data-theme='light'] { color-scheme: light; }
-  body { background: #fff !important; color: #000; }
+  body { background: var(--paper) !important; color: var(--paper-ink-print); }
   .appbar, .tabs, #toast, #banner, .skip, .no-print, .print-screen > .screen-head { display: none !important; }
   .app { max-width: none; padding: 0; }
   .sheets { gap: 0; }

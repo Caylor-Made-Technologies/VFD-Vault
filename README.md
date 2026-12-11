@@ -25,7 +25,10 @@ npm ci
 npm run build   # 3d/drive-scene.js (three.js, about 136 KB gzip, loaded after first paint) + ui/caylor-ui.css
 npm run icons   # icons/ and favicon.ico from assets/mark.svg
 npm test        # logic tests + screen tests (jsdom, fake IndexedDB, axe-core accessibility scans)
+npm run verify  # the one check before any release: built files current, all tests, coverage floor, size budgets
+npm run preview3d -- out.png   # a picture of the 3D scene without a GPU, for checking framing
 ```
+Measured at 1.1.0: 80 tests pass; core code coverage 97% of lines, 90% of branches; first screen 27.6 KB gzip; 3D chunk 135.9 KB gzip, 62 draw calls, about 8,200 triangles, and no frames drawn while the view is still.
 Add `?3d=1` or `?3d=0` to the URL to force the 3D view or the drawing.
 
 ## Files
@@ -44,7 +47,10 @@ tests/                unit and screen tests
 ```
 
 ## Saved data
-Everything is in IndexedDB database `vfd-vault`: the drive records in store `kv`, photos in store `photos`. The record has a `schema` number (now 1). Data saved by a newer version of the app is never overwritten: the app opens read-only and says so. Restored backups go through the same checks as saved data, and every field is capped.
+Everything is in IndexedDB database `vfd-vault`: the drive records in store `kv`, photos in store `photos`. The record has a `schema` number (now 1). Data saved by a newer version of the app is never overwritten: the app opens read-only and says so. Restored backups go through the same checks as saved data, and every field is capped. A record that can't be read is never thrown away: it is kept as found, saved with everything else, and included in backups, and More says how many there are. `tests/fixtures/v1.0.0-saved-state.json` is real data written by 1.0.0, and a test checks that every later version opens it unchanged.
+
+## Updates
+An installed copy checks for a new version each time it comes back to the screen. When one is ready it switches over at the next screen change, never in the middle of an unsaved edit.
 
 ## Privacy
 - Everything stays on the phone that uses it. No accounts, no server, no analytics. Fonts are bundled (Inter and Montserrat, SIL Open Font License), so there are no outside requests.

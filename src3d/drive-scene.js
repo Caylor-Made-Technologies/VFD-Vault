@@ -12,8 +12,25 @@ import { createStage } from '../caylor-ui/three/stage.js';
 // Status light colors: the same meaning as the pills on the page (ok / warn / alarm), never alone.
 const LED = { ok: 0x3ddc97, warn: 0xffb547, alarm: 0xff6b6b, idle: 0x6ea6ff, off: 0x2a3140 };
 
-const paint = (color, rough = 0.5, metal = 0.25) => new MeshStandardMaterial({ color, roughness: rough, metalness: metal });
-const steel = () => new MeshStandardMaterial({ color: 0xb4bcc6, roughness: 0.32, metalness: 0.85 });
+// One material per surface recipe, shared by every part that uses it (fewer shader programs, less memory).
+const MATS = new Map();
+const paint = (color, rough = 0.5, metal = 0.25) => {
+  const k = `${color}:${rough}:${metal}`;
+  if (!MATS.has(k)) MATS.set(k, new MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
+  return MATS.get(k);
+};
+const steel = () => paint(0xb4bcc6, 0.32, 0.85);
+const rubber = () => paint(0x0f1318, 0.75, 0.1);
+/** A cable gland: a short threaded body and a nut, pointing along +x before rotation. */
+function gland(mat) {
+  const g = new Group();
+  const body = new Mesh(new CylinderGeometry(0.045, 0.045, 0.06, 20), mat);
+  body.rotation.z = Math.PI / 2; body.position.x = 0.03;
+  const nut = new Mesh(new CylinderGeometry(0.058, 0.058, 0.03, 6), mat);
+  nut.rotation.z = Math.PI / 2; nut.position.x = 0.015;
+  g.add(body, nut);
+  return g;
+}
 
 function softShadow() {
   const c = document.createElement('canvas');
@@ -82,7 +99,11 @@ function buildDrive(model, disposables) {
   const slot = new RoundedBoxGeometry(0.5, 0.035, 0.02, 1, 0.01);
   const slotMat = paint(0x8a95a4, 0.7, 0.1);
   for (let i = 0; i < 4; i++) add(slot, slotMat, -0.12, 0.42 - i * 0.07, 0.285);
-  return { group: g, screen, led };
+  // the motor cable leaves through a gland low on the side facing the motor
+  const gd = gland(paint(0x6b7685, 0.45, 0.5));
+  gd.position.set(0.5, 0.16, 0.06);
+  g.add(gd);
+  return { group: g, screen, led, cableOut: new Vector3(0.6, 0.16, 0.06) };
 }
 
 function buildMotor(model, disposables) {
@@ -125,8 +146,15 @@ function buildMotor(model, disposables) {
   // feet and base
   for (const x of [-0.38, 0.38]) add(new BoxGeometry(0.16, 0.2, 0.86), paintBlue, x, 0.12, 0);
   add(new RoundedBoxGeometry(1.1, 0.05, 0.96, 2, 0.02), steel(), 0, 0.025, 0);
-  // terminal box on top, where the cable lands
-  add(new RoundedBoxGeometry(0.34, 0.24, 0.3, 2, 0.03), paintBlue, -0.18, Y + R + 0.12, 0);
+  // terminal (conduit) box on the side facing the viewer, where the cable lands from below
+  const tbBlue = paint(0x2a5d9f, 0.5, 0.3); // a shade darker, so the box reads as its own part
+  add(new BoxGeometry(0.22, 0.2, 0.12), tbBlue, -0.22, Y + 0.06, R - 0.02);
+  add(new RoundedBoxGeometry(0.32, 0.28, 0.16, 2, 0.03), tbBlue, -0.22, Y + 0.06, R + 0.1);
+  add(new RoundedBoxGeometry(0.34, 0.03, 0.18, 1, 0.01), tbBlue, -0.22, Y + 0.215, R + 0.1); // lid lip
+  const gm = gland(paint(0x6b7685, 0.45, 0.5));
+  gm.rotation.z = -Math.PI / 2; // pointing down
+  gm.position.set(-0.22, Y - 0.08, R + 0.1);
+  g.add(gm);
   // nameplate
   const plate = textTexture(256, 128, (x, w, h) => {
     x.fillStyle = '#d9dee5'; x.fillRect(0, 0, w, h);
@@ -136,18 +164,21 @@ function buildMotor(model, disposables) {
     fitText(x, label, w - 30, 54, 800); x.fillText(label, w / 2, h / 2 + 2);
   });
   disposables.push(plate.texture);
-  const np = add(new PlaneGeometry(0.34, 0.17), new MeshStandardMaterial({ map: plate.texture, roughness: 0.4, metalness: 0.3 }), 0.25, Y + 0.02, R + 0.075);
-  return { group: g, shaft, plate };
+  const np = add(new PlaneGeometry(0.34, 0.17), new MeshStandardMaterial({ map: plate.texture, roughness: 0.4, metalness: 0.3 }), 0.26, Y + 0.02, R + 0.075);
+  return { group: g, shaft, plate, cableIn: new Vector3(-0.22, Y - 0.14, R + 0.1) };
 }
 
-/** @returns {{ dispose(): void, firstFrame: Promise<void>, frames(): number, stats(): object, workStats(): object }} */
-export function mount(canvas, { model, onLost }) {
-  const REST = { pos: [1.05, 1.55, 4.6], look: [0.2, 0.78, 0] };
-  const stage = createStage(canvas, { camera: [2.6, 2.6, 6.4], target: REST.look, fov: 34, onLost });
-  const { scene } = stage;
+/** Where the camera starts and where it settles (the drawing in src/ui/art.js uses the rest view). */
+export const VIEW = { start: [2.7, 2.5, 6.6], rest: [1.14, 1.38, 3.98], look: [0.42, 0.73, 0], fov: 34 };
+
+/**
+ * Build the whole scene graph (no renderer), so the page, the tests and the preview script all use
+ * the same drive and motor. @returns {{ root: Group, drive: object, motor: object, disposables: object[] }}
+ */
+export function buildScene(model) {
+  MATS.clear(); // each scene gets fresh materials (the last one disposed its own)
   const disposables = [];
   const root = new Group();
-  scene.add(root);
 
   const drive = buildDrive(model, disposables);
   drive.group.position.set(-1.05, 0.02, -0.15);
@@ -157,13 +188,16 @@ export function mount(canvas, { model, onLost }) {
   motor.group.rotation.y = -0.32;
   root.add(drive.group, motor.group);
 
-  // cable: out of the drive's bottom, along the floor, up into the motor's terminal box
-  const tb = new Vector3(-0.18, 1.07, 0).applyAxisAngle(new Vector3(0, 1, 0), -0.32).add(motor.group.position);
+  // cable: out of the drive's side gland, down to the floor, across, and up into the motor's terminal box
+  root.updateMatrixWorld(true);
+  const a = drive.group.localToWorld(drive.cableOut.clone());
+  const b = motor.group.localToWorld(motor.cableIn.clone());
   const curve = new CatmullRomCurve3([
-    new Vector3(-1.0, 0.05, 0.0), new Vector3(-0.95, 0.06, 0.35), new Vector3(-0.3, 0.06, 0.55),
-    new Vector3(0.35, 0.08, 0.5), new Vector3(tb.x - 0.12, 0.6, tb.z + 0.2), new Vector3(tb.x, tb.y - 0.02, tb.z),
+    a, new Vector3(a.x + 0.14, a.y - 0.02, a.z), new Vector3(a.x + 0.24, 0.05, a.z + 0.12),
+    new Vector3((a.x + b.x) / 2, 0.04, Math.max(a.z, b.z) + 0.22),
+    new Vector3(b.x - 0.02, 0.06, b.z + 0.04), new Vector3(b.x, (b.y + 0.06) / 2, b.z), b,
   ]);
-  root.add(new Mesh(new TubeGeometry(curve, 64, 0.035, 10, false), paint(0x0f1318, 0.75, 0.1)));
+  root.add(new Mesh(new TubeGeometry(curve, 80, 0.035, 10, false), rubber()));
 
   // floor: a soft round shadow under each machine (no real-time shadow maps on phones)
   const shadow = softShadow();
@@ -171,8 +205,18 @@ export function mount(canvas, { model, onLost }) {
   for (const [x, z, sx, sz] of [[-1.0, 0, 1.6, 1.0], [1.05, 0.1, 2.2, 1.4]]) {
     const m = new Mesh(new PlaneGeometry(sx, sz), new MeshStandardMaterial({ map: shadow, transparent: true, depthWrite: false, opacity: 0.85, roughness: 1, metalness: 0 }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, 0.002, z);
+    m.userData.shadow = true;
     root.add(m);
   }
+  return { root, drive, motor, disposables };
+}
+
+/** @returns {{ dispose(): void, firstFrame: Promise<void>, frames(): number, stats(): object, workStats(): object }} */
+export function mount(canvas, { model, onLost }) {
+  const stage = createStage(canvas, { camera: VIEW.start, target: VIEW.look, fov: VIEW.fov, onLost });
+  const { root, drive, motor, disposables } = buildScene(model);
+  stage.scene.add(root);
+  const REST = { pos: VIEW.rest, look: VIEW.look };
 
   if (document.fonts?.ready) document.fonts.ready.then(() => { drive.screen.repaint(); motor.plate.repaint(); stage.invalidate(); }).catch(() => {});
 
