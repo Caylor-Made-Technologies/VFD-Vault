@@ -14,6 +14,7 @@ const app = {
   store,
   readOnly: false, // true when the saved data came from a newer app version: never save over it
   agreedThisVisit: false, // agreed, but the agreement couldn't be saved (newer data or no storage)
+  gateHash: '#/', // the screen asked for when the agreement screen was shown
   saveFailed: false, // the last save didn't reach storage
   /** Replace one drive (or add it) and save. */
   async putDrive(drive) {
@@ -129,10 +130,11 @@ async function render() {
     document.title = 'Welcome · VFD Vault';
     window.scrollTo(0, 0);
     if (booted) view.querySelector('h1').focus({ preventScroll: true });
+    app.gateHash = hash;
     lastHash = hash;
     return;
   }
-  renderTabs(tab);
+  if (agreed()) renderTabs(tab); else document.getElementById('tabs').replaceChildren();
   try {
     const args = hash.match(ROUTES.find(([re]) => re.test(hash))[0]).slice(1);
     const screen = await load(...args);
@@ -210,19 +212,22 @@ window.addEventListener('unhandledrejection', () => { if (booted) toast('Somethi
 
 const agreed = () => app.agreedThisVisit || app.state.settings.agreedTo === TERMS_DATE;
 function agreeScreen() {
-  const go = Button({ label: 'Get started', variant: 'primary', block: true, onClick: async () => {
+  const go = Button({ label: 'Agree and get started', variant: 'primary', block: true, onClick: async () => {
     go.disabled = true;
     // If the agreement can't be saved (newer data on this phone, or no storage), it holds for this visit.
-    const saved = !app.readOnly && await app.commit({ ...app.state, settings: { ...app.state.settings, agreedTo: TERMS_DATE } });
-    if (!saved) app.agreedThisVisit = true;
+    // Saved quietly: with no storage (private browsing) the first tap shouldn't raise a save alarm.
+    const next = { ...app.state, settings: { ...app.state.settings, agreedTo: TERMS_DATE } };
+    const saved = !app.readOnly && await store.save(next).catch(() => false);
+    if (saved) app.state = next;
+    else app.agreedThisVisit = true;
     await render();
   } });
   go.id = 'agree';
   return h('div', { class: 'stack agree' },
     h('h1', { tabindex: '-1' }, 'Welcome to VFD Vault'),
-    h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free, works offline, and your records never leave your phone unless you share them.'),
+    h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free, works offline, and your records stay on your phone unless you back them up, export, share, print or copy them.'),
     h('p', { class: 'notice' }, 'VFD Vault is a record-keeping aid. Always check a setting against the drive and its manual before you use it, and follow lockout/tagout.'),
-    h('p', {}, 'By tapping Get started, you agree to the ', h('a', { href: '#/terms' }, 'Terms of use'), ' and confirm you’ve read the ', h('a', { href: '#/privacy' }, 'Privacy policy'), '.'),
+    h('p', {}, 'By tapping Agree and get started, you agree to the ', h('a', { href: '#/terms' }, 'Terms of use'), ', which include a disclaimer of warranties and a $100 limit on liability. See how the ', h('a', { href: '#/privacy' }, 'Privacy policy'), ' handles your data.'),
     go);
 }
 

@@ -20,6 +20,11 @@ test('first open asks to agree, with links to the terms and the privacy policy',
 test('the terms can be read before agreeing, and other screens still wait', async () => {
   await go('#/terms');
   assert.equal($('h1').textContent, 'Terms of use');
+  assert.equal(document.querySelectorAll('#tabs a').length, 0, 'no tabs before agreeing');
+  const back = document.querySelector('.screen-head a.back');
+  assert.ok(back, 'a back link');
+  assert.equal(back.getAttribute('href'), '#/drive/abc123def456', 'back to the screen that was asked for');
+  assert.deepEqual(await axe(), []);
   await go('#/more');
   assert.equal($('h1').textContent, 'Welcome to VFD Vault');
   assert.equal(app.state.settings.agreedTo, '');
@@ -62,3 +67,4 @@ test('Delete everything clears the name and backup date but keeps the theme and 
 });
 
 test('no errors logged', () => assert.deepEqual(errors, []));
+

@@ -38,5 +38,6 @@ async function respond(req) {
   if (!cached) return network.catch(() => Response.error());
   // Prefer the network, but never make someone in a basement wait more than a few seconds.
   const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), WAIT_MS));
-  return Promise.race([network.catch(() => cached), timeout]);
+  // An error page from the host (site down, 404, 500) never replaces the saved copy.
+  return Promise.race([network.then((res) => (res.ok ? res : cached)).catch(() => cached), timeout]);
 }
