@@ -27,7 +27,8 @@ const r = spawnSync(process.execPath, ['--test', '--experimental-test-coverage',
   ...tests], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const out = r.stdout + r.stderr;
 const num = (k) => +(out.match(new RegExp(`^# ${k} (\\d+)`, 'm'))?.[1] ?? NaN);
-row('Tests', num('fail') === 0 && num('pass') > 0, `${num('pass')} passed, ${num('fail')} failed`);
+// Every test must pass: none failed, none cancelled (a crash mid-file), and the runner itself exited cleanly.
+row('Tests', r.status === 0 && num('fail') === 0 && num('cancelled') === 0 && num('pass') > 0, `${num('pass')} passed, ${num('fail')} failed, ${num('cancelled')} cancelled`);
 const all = out.match(/# all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/);
 const cov = all ? { lines: +all[1], branches: +all[2], functions: +all[3] } : null;
 row('Coverage of data logic and screens', !!cov && cov.lines >= floor.lines && cov.branches >= floor.branches && cov.functions >= floor.functions,
@@ -36,12 +37,15 @@ row('Coverage of data logic and screens', !!cov && cov.lines >= floor.lines && c
 const coreRows = (out.split(/^#\s+core\s*\|.*$/m)[1] || '').split(/^#\s{1,2}\S+\s*\|\s*\|/m)[0];
 const coreFiles = [...coreRows.matchAll(/^# {3}(\S+\.js)\s*\|\s*([\d.]+)/gm)].map((m) => [m[1], +m[2]]);
 const thin = coreFiles.filter(([, l]) => l < 95);
-row('Each data-logic file at 95% of lines', coreFiles.length > 0 && !thin.length, thin.length ? thin.map(([f, l]) => `${f} ${l}%`).join(', ') : `${coreFiles.length} files in src/core`);
+// A file no test loads doesn't appear in the report at all, so compare against the folder itself.
+const missing = readdirSync('src/core').filter((f) => f.endsWith('.js') && !coreFiles.some(([n]) => n === f));
+row('Each data-logic file at 95% of lines', coreFiles.length > 0 && !thin.length && !missing.length,
+  [thin.map(([f, l]) => `${f} ${l}%`).join(', '), missing.length ? `not tested: ${missing.join(', ')}` : ''].filter(Boolean).join('; ') || `${coreFiles.length} files in src/core`);
 
 // 3. budgets
 const chunk = gz('3d/drive-scene.js') / 1024;
 row('3D chunk (loads after first paint)', chunk < 160, `${chunk.toFixed(1)} KB gzip (budget 160)`);
-const first = ['index.html', 'app.css', 'ui/caylor-ui.css', 'src/app.js', 'src/store.js', 'src/ui/dom.js', 'src/ui/list.js', 'src/core/state.js', 'src/core/model.js'];
+const first = ['index.html', 'app.css', 'ui/caylor-ui.css', 'src/app.js', 'src/store.js', 'src/ui/dom.js', 'src/ui/list.js', 'src/ui/reminders.js', 'src/ui/samples.js', 'src/core/state.js', 'src/core/model.js', 'caylor-ui/vanilla/ui.js'];
 const firstKB = first.reduce((n, f) => n + gz(f), 0) / 1024;
 row('First screen code', firstKB < 60, `${firstKB.toFixed(1)} KB gzip for the drive list (budget 60)`);
 

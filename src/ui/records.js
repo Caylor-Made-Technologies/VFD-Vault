@@ -65,8 +65,10 @@ function editIo(app, d) {
         draw(Math.min(i, rows.length - 1));
         if (!rows.length) add.focus();
       } });
+      // A starter row's suggested function is spelled out, not only left in grey inside the box.
+      const hint = r.hint ? h('p', { class: 'io-hint' }, `Suggested: ${r.hint}. Type the terminal to keep this row.`) : null;
       return h('fieldset', { class: 'io-edit-row' }, h('legend', { class: 'sr-only' }, `Row ${n}`),
-        field('Kind', kind), pointField, field('Function', func, { wide: true }), field('Note', note, { wide: true }), del);
+        hint, field('Kind', kind), pointField, field('Function', func, { wide: true }), field('Note', note, { wide: true }), del);
     }));
     if (focusRow >= 0) list.children[focusRow]?.querySelector('input')?.focus();
   };
@@ -83,7 +85,7 @@ function editIo(app, d) {
     // A starter row the tech filled in takes its suggested function; one left alone isn't saved.
     const filled = rows.map(({ hint, ...r }) => (hint && !r.func.trim() && (r.point.trim() || r.note.trim()) ? { ...r, func: hint } : r));
     const next = setIo(cur, filled);
-    if (await app.putDrive(next)) { dirty = false; s.close(true); toast(next.io.length ? `${plural(next.io.length, 'row')} saved` : 'Wiring and I/O cleared'); app.go(`#/drive/${d.id}`); }
+    if (await app.putDrive(next)) { dirty = false; s.close(true); toast(next.io.length ? `${plural(next.io.length, 'row')} saved` : 'Wiring and I/O cleared'); app.focusSection = 'wiring'; app.go(`#/drive/${d.id}`); }
   } });
   s.body.append(
     h('p', { class: 'hint' }, 'One row per terminal, switch or comms setting. Rows left blank aren’t saved.'),
@@ -127,8 +129,7 @@ export function faultBlock(app, d) {
   return wrap;
 }
 
-/** The "Log a fault" button, also offered at the top of the drive page. */
-export const logFaultButton = (app, d) => Button({ label: 'Log a fault', icon: icon('plus', 18), block: true, onClick: () => editFault(app, d, null) });
+const logFaultButton = (app, d) => Button({ label: 'Log a fault', icon: icon('plus', 18), block: true, onClick: () => editFault(app, d, null) });
 
 function editFault(app, d, f) {
   let dirty = false;
@@ -141,6 +142,8 @@ function editFault(app, d, f) {
   const by = input({ value: f?.by || app.state.settings.name, max: LIMITS.by, autocomplete: 'name' });
   for (const el of [on, code, when, note, by]) el.addEventListener('input', () => { dirty = true; });
   (f ? note : code).setAttribute('data-autofocus', '');
+  // Made when the sheet opens, so a retry after a failed save updates the same entry instead of adding a second.
+  const id = f?.id || uid();
   const err = h('div', { class: 'form-error', role: 'alert' });
   const save = Button({ label: f ? 'Save fault' : 'Log fault', variant: 'primary', block: true, onClick: async () => {
     err.textContent = '';
@@ -148,8 +151,8 @@ function editFault(app, d, f) {
     const cur = fresh(app, d);
     if (!cur) { s.close(true); return; }
     if (f && !cur.faults.some((x) => x.id === f.id)) { s.close(true); toast('That fault was deleted on another screen, so nothing was saved.', 'warn'); app.go(`#/drive/${d.id}`); return; }
-    const next = putFault(cur, { id: f?.id || uid(), on: on.value, code: code.value, when: when.value, note: note.value, by: by.value, at: f?.at });
-    if (await app.putDrive(next)) { dirty = false; s.close(true); toast(f ? 'Fault saved' : 'Fault logged'); app.go(`#/drive/${d.id}`); }
+    const next = putFault(cur, { id, on: on.value, code: code.value, when: when.value, note: note.value, by: by.value, at: f?.at });
+    if (await app.putDrive(next)) { dirty = false; s.close(true); toast(f ? 'Fault saved' : 'Fault logged'); app.focusSection = 'faults'; app.go(`#/drive/${d.id}`); }
   } });
   s.body.append(h('div', { class: 'grid' },
     field('Fault code', code, { wide: true }), field('Date', on), field('When it happened', when),
@@ -157,7 +160,7 @@ function editFault(app, d, f) {
   h('div', { class: 'sheet-actions' }, save,
     f ? armedButton({ label: 'Delete this fault', armedLabel: 'Tap again to delete it', onConfirm: async () => {
       const cur = fresh(app, d);
-      if (cur && await app.putDrive(removeFault(cur, f.id))) { s.close(true); toast('Fault deleted'); app.go(`#/drive/${d.id}`); }
+      if (cur && await app.putDrive(removeFault(cur, f.id))) { s.close(true); toast('Fault deleted'); app.focusSection = 'faults'; app.go(`#/drive/${d.id}`); }
     } }) : null));
 }
 
@@ -170,7 +173,13 @@ export function checkBlock(app, d) {
     lines.push(h('p', {}, `Last checked ${agoPhrase(last.at)}${last.by ? ' by ' + last.by : ''}: `,
       last.different ? h('strong', {}, `${plural(last.different, 'setting')} didn’t match`) : h('strong', {}, `all ${plural(last.checked, 'setting')} matched`),
       last.skipped ? `, ${last.skipped} not checked` : '', '.'), h('p', { class: 'muted small' }, fmtDateTime(last.at)));
+    if (last.diffs?.length) {
+      lines.push(h('ul', { class: 'check-diffs' }, ...last.diffs.map((x) => h('li', {},
+        h('strong', {}, [x.code, x.name].filter(Boolean).join(' ')), `: record ${x.record}, drive showed ${x.seen}`))));
+      if (last.kept) lines.push(h('p', {}, last.kept === 'drive' ? 'What the drive showed was saved as a new version.' : 'The record was kept. The drive was to be set back to match it.'));
+    }
     if (last.note) lines.push(h('p', { class: 'why' }, '“', last.note, '”'));
+    if (last.checked < Math.ceil(0.8 * (last.checked + last.skipped))) lines.push(h('p', { class: 'muted small' }, 'Fewer than 8 in 10 settings were checked, so this check doesn’t restart the schedule.'));
   } else {
     lines.push(h('p', {}, d.revisions.length ? 'Never checked against the drive itself.' : 'Write down the settings first, then check them against the drive after any swap or restore.'));
   }
@@ -178,7 +187,7 @@ export function checkBlock(app, d) {
     const interval = d.critical ? 'every 3 months (critical drive)' : 'once a year';
     lines.push(h('p', { class: 'hint' }, due.due
       ? `Due now. Check ${interval}: settings that were never compared to the drive can be wrong without anyone knowing.`
-      : `Next check due by ${fmtDate(due.since + due.days * 864e5)}. Checked ${interval}.`));
+      : `Next check by ${fmtDate(due.since + due.days * 864e5)}. Drives here are checked ${interval}.`));
   }
   if (d.revisions.length) {
     lines.push(Button({ label: 'Check against the drive', variant: due?.due ? 'primary' : undefined, icon: icon('check', 18), block: true, href: `#/drive/${d.id}/check` }));

@@ -1,7 +1,12 @@
 // The backup reminder, shown on the drive list and on More. No imports, so it costs the first screen nothing.
 
 /** Days since the last full backup, or null if never. */
-export const daysSinceBackup = (app, now = Date.now()) => (app.state.settings.lastBackupAt ? Math.floor((now - app.state.settings.lastBackupAt) / 864e5) : null);
+export const daysSinceBackup = (app, now = Date.now()) => {
+  const at = app.state.settings.lastBackupAt;
+  if (!at) return null;
+  // A backup date in the future (a phone whose clock was wrong) is treated as never, so it can't hide the reminder.
+  return at > now + 864e5 ? null : Math.floor((now - at) / 864e5);
+};
 
 /** A reminder is due when there are real (non-sample) drives and no backup in 30 days. */
 export function backupReminder(app, now = Date.now()) {

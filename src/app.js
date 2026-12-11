@@ -2,7 +2,7 @@
 // can open one drive: #/drive/<id>). Screens are built from plain DOM in src/ui/.
 import { createStore, askToPersist } from './store.js';
 import { loadState, emptyState } from './core/state.js';
-import { h, icon, toast, ErrorState, Button } from './ui/dom.js';
+import { h, icon, toast, ErrorState, Button, closeSheets } from './ui/dom.js';
 import { disposeHero } from './ui/hero.js';
 
 import { VERSION } from './version.js';
@@ -115,6 +115,7 @@ async function render() {
   // reload would lose the drives.
   if (app.updateReady && booted && store.mode !== 'memory') { app.updateReady = false; app.reload(); return; }
   app.leaveGuard = null;
+  app.isDirty = null;
   if (!load) { location.replace('#/'); return; }
   renderTabs(tab);
   try {
@@ -124,9 +125,14 @@ async function render() {
     view.replaceChildren(screen.node);
     document.title = screen.title ? `${screen.title} · VFD Vault` : 'VFD Vault';
     app.leaveGuard = screen.leaveGuard || null;
+    app.isDirty = screen.isDirty || null;
     window.scrollTo(0, 0);
     // Move focus to the new screen's heading so screen readers announce it (not on first load).
     if (booted) (view.querySelector('h1') || view).focus({ preventScroll: true });
+    // After a save in a sheet, bring the section that changed into view and focus its heading.
+    const target = app.focusSection && document.getElementById('sec-' + app.focusSection);
+    app.focusSection = null;
+    if (target) { target.scrollIntoView?.({ block: 'start' }); target.querySelector('h2')?.focus({ preventScroll: true }); }
     screen.after?.();
   } catch (e) {
     if (my !== seq) return;
@@ -137,6 +143,9 @@ async function render() {
 
 // Unsaved changes: ask before leaving the settings editor or a form.
 window.addEventListener('hashchange', async () => {
+  // A sheet left open (the phone's back gesture mid-edit) closes with the screen; one holding typing
+  // asks first, and the screen stays put.
+  if (location.hash !== lastHash && !closeSheets()) { history.replaceState(null, '', lastHash || '#/'); return; }
   if (app.leaveGuard && location.hash !== lastHash) {
     const target = location.hash;
     history.replaceState(null, '', lastHash || '#/');
@@ -148,7 +157,10 @@ window.addEventListener('hashchange', async () => {
   }
   render();
 });
-window.addEventListener('beforeunload', (e) => { if (app.leaveGuard) { e.preventDefault(); e.returnValue = ''; } });
+// Closing the tab: warn only when something is actually typed and unsaved (a screen's isDirty, or a sheet's).
+window.addEventListener('beforeunload', (e) => {
+  if (app.isDirty?.() ?? !!app.leaveGuard) { e.preventDefault(); e.returnValue = ''; }
+});
 
 // ---------- errors: show a way back, never a blank screen ----------
 function showCrash(err) {

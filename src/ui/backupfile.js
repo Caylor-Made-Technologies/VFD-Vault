@@ -2,6 +2,7 @@
 // and the drive screen (share one drive).
 import { makeBackup } from '../core/backup.js';
 import { blobToDataUrl } from '../store.js';
+import { download, toast, plural } from './dom.js';
 
 /** @returns {Promise<{ blob: Blob, missed: number }>} missed: photos that couldn't be read and were left out. */
 export async function backupBlob(app, drives = app.state.drives) {
@@ -17,4 +18,19 @@ export async function backupBlob(app, drives = app.state.drives) {
   return { blob: new Blob([JSON.stringify(data)], { type: 'application/json' }), missed };
 }
 
-export { daysSinceBackup, backupReminder } from './reminders.js';
+/**
+ * Downloads a backup of every drive and remembers when, for the reminder.
+ * @returns {Promise<boolean>} true when the date was saved (a failed save only means the reminder may show early).
+ */
+export async function downloadFullBackup(app) {
+  try {
+    const { blob, missed } = await backupBlob(app);
+    download(`vfd-vault-backup-${new Date().toISOString().slice(0, 10)}.json`, blob);
+    const saved = await app.commit({ ...app.state, settings: { ...app.state.settings, lastBackupAt: Date.now() } });
+    toast(`Backup of ${plural(app.state.drives.length, 'drive')} downloaded${missed ? `. ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : ''}`, missed ? 'warn' : 'ok');
+    return !!saved;
+  } catch {
+    toast("The backup couldn't be made. Try again.", 'alarm');
+    return false;
+  }
+}

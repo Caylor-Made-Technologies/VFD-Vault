@@ -8,7 +8,7 @@ export const LIMITS = {
   drives: 2000, revisions: 500, params: 300, photos: 12,
   tag: 40, area: 60, brand: 40, model: 60, catalog: 60, serial: 60, firmware: 30, notes: 2000,
   motor: 16, successor: 60, code: 20, name: 60, value: 60, unit: 12, why: 300, by: 60,
-  io: 80, point: 30, func: 60, ioNote: 80, faults: 300, faultCode: 30, faultNote: 300, checks: 100, checkNote: 300,
+  io: 80, point: 30, func: 60, ioNote: 80, faults: 300, faultCode: 30, faultNote: 300, checks: 100, checkNote: 300, gone: 600, diffs: 60,
 };
 
 /** What a saved version was: field practice names backups by status (as found, as left, and so on). */
@@ -101,7 +101,7 @@ const okId = (v) => typeof v === 'string' && ID_RE.test(v);
 /** Fault log order: newest day first; same day, last logged first. */
 export const faultOrder = (a, b) => (b.on || '').localeCompare(a.on || '') || b.at - a.at;
 /** Over the limit, drop the entries that were logged longest ago (by when they were written, not their date). */
-const keepNewest = (list, max) => (list.length <= max ? list : [...list].sort((a, b) => b.at - a.at).slice(0, max));
+export const keepNewest = (list, max) => (list.length <= max ? list : [...list].sort((a, b) => b.at - a.at).slice(0, max));
 
 const dedupe = (list, max, clean) => {
   const out = [], seen = new Set();
@@ -125,6 +125,8 @@ export function cleanIo(r) {
 export function cleanFault(f, now = Date.now()) {
   if (!f || typeof f !== 'object' || !okId(f.id)) return null;
   const row = { id: f.id, on: cleanDate(f.on), code: cleanText(f.code, LIMITS.faultCode), when: pick(f.when, FAULT_WHEN, ''), note: cleanNote(f.note, LIMITS.faultNote), by: cleanText(f.by, LIMITS.by), at: cleanTime(f.at, now) };
+  // When the entry was last changed, so a restore keeps the newer edit of the same fault.
+  row.editedAt = Math.max(row.at, cleanTime(f.editedAt, row.at));
   return row.code || row.note ? row : null;
 }
 
@@ -134,8 +136,21 @@ export function cleanCheck(c, now = Date.now()) {
   const n = (v) => (Number.isInteger(v) && v >= 0 && v <= LIMITS.params ? v : 0);
   const at = cleanTime(c.at, null);
   if (at == null) return null;
-  return { id: c.id, at, by: cleanText(c.by, LIMITS.by), checked: n(c.checked), different: n(c.different), skipped: n(c.skipped), note: cleanText(c.note, LIMITS.checkNote), revision: okId(c.revision) ? c.revision : '' };
+  const diffs = (Array.isArray(c.diffs) ? c.diffs : []).slice(0, LIMITS.diffs).map((x) => (x && typeof x === 'object'
+    ? { code: cleanText(x.code, LIMITS.code), name: cleanText(x.name, LIMITS.name), record: cleanText(x.record, LIMITS.value), seen: cleanText(x.seen, LIMITS.value) }
+    : null)).filter((x) => x && (x.code || x.name));
+  return {
+    id: c.id, at, by: cleanText(c.by, LIMITS.by), checked: n(c.checked), different: n(c.different), skipped: n(c.skipped),
+    note: cleanText(c.note, LIMITS.checkNote), revision: okId(c.revision) ? c.revision : '',
+    // What was found different, and what was done about it: 'drive' = saved what the drive shows as a new
+    // version; 'record' = the record is right and the drive is to be set back; '' = nothing different.
+    diffs, kept: diffs.length || c.different ? pick(c.kept, { drive: 1, record: 1 }, '') : '',
+  };
 }
+
+/** Ids of faults and checks that were deleted, kept so a restore from an older backup doesn't bring them back. */
+const cleanGone = (list) => [...new Set((Array.isArray(list) ? list : []).filter(okId))].slice(-LIMITS.gone);
+const notGone = (gone) => { const g = new Set(gone); return (x) => !g.has(x.id); };
 
 /**
  * Checks and normalises one drive from anywhere (storage, a backup file, a form). Unknown fields are
@@ -159,6 +174,7 @@ export function cleanDrive(raw, now = Date.now()) {
   revs.sort((a, b) => a.at - b.at);
   const photos = [...new Set((Array.isArray(raw.photos) ? raw.photos : []).filter((p) => typeof p === 'string' && ID_RE.test(p)))].slice(0, LIMITS.photos);
   const createdAt = cleanTime(raw.createdAt, now);
+  const gone = cleanGone(raw.gone);
   return {
     id, tag,
     area: cleanText(raw.area, LIMITS.area),
@@ -175,8 +191,9 @@ export function cleanDrive(raw, now = Date.now()) {
     revisions: revs.slice(-LIMITS.revisions),
     critical: raw.critical === true,
     io: dedupe(raw.io, LIMITS.io, cleanIo),
-    faults: keepNewest(dedupe(raw.faults, Infinity, (f) => cleanFault(f, now)), LIMITS.faults).sort(faultOrder),
-    checks: dedupe(raw.checks, Infinity, (c) => cleanCheck(c, now)).sort((a, b) => a.at - b.at).slice(-LIMITS.checks),
+    faults: keepNewest(dedupe(raw.faults, Infinity, (f) => cleanFault(f, now)).filter(notGone(gone)), LIMITS.faults).sort(faultOrder),
+    checks: dedupe(raw.checks, Infinity, (c) => cleanCheck(c, now)).filter(notGone(gone)).sort((a, b) => a.at - b.at).slice(-LIMITS.checks),
+    gone,
     sample: raw.sample === true,
     createdAt,
     updatedAt: Math.max(createdAt, cleanTime(raw.updatedAt, createdAt)),
@@ -297,14 +314,15 @@ export function setIo(drive, rows, now = Date.now()) {
 
 /** Add or replace one fault (matched by id). Newest first. */
 export function putFault(drive, fault, now = Date.now()) {
-  const f = cleanFault({ ...fault, at: fault.at || now }, now);
+  const f = cleanFault({ ...fault, at: fault.at || now, editedAt: now }, now);
   if (!f) return drive;
   const faults = keepNewest([f, ...drive.faults.filter((x) => x.id !== f.id)], LIMITS.faults).sort(faultOrder);
   return { ...drive, faults, updatedAt: Math.max(now, drive.updatedAt + 1) };
 }
 
 export function removeFault(drive, id, now = Date.now()) {
-  return { ...drive, faults: drive.faults.filter((f) => f.id !== id), updatedAt: Math.max(now, drive.updatedAt + 1) };
+  if (!drive.faults.some((f) => f.id === id)) return drive;
+  return { ...drive, faults: drive.faults.filter((f) => f.id !== id), gone: cleanGone([...(drive.gone || []), id]), updatedAt: Math.max(now, drive.updatedAt + 1) };
 }
 
 /** Faults by code, most frequent first: [{ code, count, last }]. A code that keeps coming back is worth a look. */
@@ -327,7 +345,8 @@ export function addCheck(drive, check, now = Date.now()) {
   return { ...drive, checks: [...drive.checks.filter((x) => x.id !== c.id), c].sort((a, b) => a.at - b.at).slice(-LIMITS.checks), updatedAt: Math.max(now, drive.updatedAt + 1) };
 }
 
-export const lastCheck = (drive) => (drive.checks?.length ? drive.checks[drive.checks.length - 1] : null);
+/** The newest check, leaving out any stamped in the future (a phone with a wrong clock). */
+export const lastCheck = (drive, now = Date.now()) => (drive.checks || []).filter((c) => c.at <= now + 864e5).at(-1) || null;
 
 /**
  * Is a check against the drive due? Only for in-service drives with saved settings.
@@ -338,33 +357,38 @@ export function checkDue(drive, now = Date.now()) {
   if (drive.service !== 'in-service' || !drive.revisions.length) return null;
   const days = drive.critical ? CHECK_DAYS.critical : CHECK_DAYS.normal;
   // A check stamped in the future (a phone with a wrong clock) doesn't count, so it can't mute the reminder.
-  const last = drive.checks.filter((c) => c.at <= now + 864e5).at(-1);
+  // A partial check (under 80% of the settings looked at) doesn't restart the clock.
+  const last = drive.checks.filter((c) => c.at <= now + 864e5 && c.checked >= Math.ceil(0.8 * (c.checked + c.skipped))).at(-1);
   const since = last?.at ?? drive.revisions[0].at;
   return { due: now - since > days * 864e5, days, since };
 }
 
 /**
- * Compare what the drive shows against the record. seen: Map(paramKey -> value typed, or null = skipped).
- * Values match when they are equal as written, or equal as numbers (60 and 60.0).
+ * Does the value read off the drive match the value on record? Equal as written (any case), or equal as
+ * numbers: 60 and 60.0, 1,5 and 1.5, and "10 s" and 10 (a unit typed after the number is ignored).
  */
+const NUM_UNIT = /^([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*([A-Za-z%°/]{0,8})$/;
+const asNumber = (v) => { const m = NUM_UNIT.exec(v); return m ? { n: Number(m[1].replace(',', '.')), unit: m[2].toLowerCase() } : null; };
 export function sameValue(a, b) {
   const x = cleanText(a, LIMITS.value), y = cleanText(b, LIMITS.value);
   if (x.toLowerCase() === y.toLowerCase()) return true;
-  const num = /^[-+]?(?:\d+\.?\d*|\.\d+)$/;
-  return num.test(x) && num.test(y) && Number(x) === Number(y);
+  const nx = asNumber(x), ny = asNumber(y);
+  // Two different units written out (10 s and 10 min) are not the same setting.
+  return !!nx && !!ny && nx.n === ny.n && (!nx.unit || !ny.unit || nx.unit === ny.unit);
 }
 
 const HEADER_WORDS = /^(no\.?|#|code|param(eter)?s?( no\.?| number| code)?|number|id|name|description|value|setting|data|current|unit|units|tag)$/i;
 const MAX_LINE = 240;
 
-/** Split one line on sep, outside double quotes ("" inside quotes is one quote). */
-function splitCsv(line, sep) {
+/** Split one line on sep, outside double quotes ("" inside quotes is one quote).
+ *  spaced: only a comma followed by a space splits, so "P042, Accel, 10,5, s" keeps 10,5 as one value. */
+function splitCsv(line, sep, spaced = false) {
   const out = []; let cur = '', q = false;
   for (let i = 0; i < line.length; i++) {
     const ch = line[i];
     if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
     else if (ch === '"') q = true;
-    else if (ch === sep) { out.push(cur); cur = ''; }
+    else if (ch === sep && (!spaced || /\s/.test(line[i + 1] || ''))) { out.push(cur); cur = ''; }
     else cur += ch;
   }
   out.push(cur);
@@ -412,29 +436,33 @@ export function parseParamList(text) {
   const rows = [];
   let skipped = 0, repeated = 0;
   const seen = new Map();
-  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').slice(0, LIMITS.params * 3);
-  for (const raw of lines) {
-    const line = raw.trim().slice(0, MAX_LINE);
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim().slice(0, MAX_LINE);
     if (!line) continue;
+    // Past the limit, the rest is counted as not used rather than dropped without a word.
+    if (rows.length >= LIMITS.params || i >= LIMITS.params * 3) { skipped++; continue; }
     let r = null;
     const sep = pickSeparator(line);
     if (sep) {
-      const c = splitCsv(line, sep);
-      if (c.length === 2) r = { code: c[0], name: '', value: c[1], unit: '' };
+      // A comma list written with ", " between columns may also hold decimal commas (10,5).
+      const c = splitCsv(line, sep, sep === ',' && /,\s/.test(line) && /\d,\d/.test(line));
+      // Two columns: number and value, or a name and value when the first column has no digit ("Accel, 10").
+      if (c.length === 2) r = /\d/.test(c[0]) ? { code: c[0], name: '', value: c[1], unit: '' } : { code: '', name: c[0], value: c[1], unit: '' };
       else if (c.length === 3) r = { code: c[0], name: c[1], value: c[2], unit: '' };
       else if (c.length >= 4) r = { code: c[0], name: c[1], value: c[2], unit: c[3] };
     } else {
       r = parseWords(line);
     }
     // A header row: the first cells are column names, not a parameter.
-    if (r && rows.length === 0 && HEADER_WORDS.test(r.code.trim()) && (HEADER_WORDS.test(r.value.trim()) || HEADER_WORDS.test(r.name.trim()))) continue;
+    if (r) r.code = r.code.replace(/\s*[:=]+$/, '');
+    if (r && rows.length === 0 && HEADER_WORDS.test((r.code || r.name).trim()) && (HEADER_WORDS.test(r.value.trim()) || HEADER_WORDS.test(r.name.trim()))) continue;
     const c = r && r.code.length <= LIMITS.code ? cleanParam(r) : null;
     if (!c || !c.code && !c.name) { skipped++; continue; }
     const key = (c.code || c.name).toLowerCase();
     if (seen.has(key)) { rows[seen.get(key)] = c; repeated++; continue; }
     seen.set(key, rows.length);
     rows.push(c);
-    if (rows.length >= LIMITS.params) break;
   }
   return { rows, skipped, repeated };
 }

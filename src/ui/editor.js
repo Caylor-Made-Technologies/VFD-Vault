@@ -2,7 +2,7 @@
 // every save becomes a new version in the history with who and why. Nothing is ever overwritten.
 import { addRevision, currentRevision, diffParams, countChanges, paramKey, cleanText, parseParamList, LIMITS, VERSION_LABELS, MOTOR_FIELDS } from '../core/model.js';
 import { TEMPLATES, templateById, suggestTemplate } from '../core/templates.js';
-import { h, icon, Button, Sheet, field, input, select, toast, ask, screenHead, section, plural } from './dom.js';
+import { h, icon, Button, Sheet, field, input, select, toast, ask, screenHead, section, plural, enterMovesOn } from './dom.js';
 
 // Units that mean a number, so the phone shows its number keyboard.
 const NUMERIC_UNIT = /^(hz|s|sec|ms|a|v|vac|vdc|kw|hp|rpm|%|ma|ohm|°c|°f|min|h|khz|nm)$/i;
@@ -70,7 +70,15 @@ export function editorView(app, d) {
       value.setAttribute('aria-label', `Value for ${r.name || r.code || 'new parameter'}`);
       value.placeholder = 'Value';
       const remove = Button({ variant: 'ghost', ariaLabel: `Remove ${r.name || r.code || 'this row'}`, icon: icon('trash', 18) });
-      remove.addEventListener('click', () => { rows = rows.filter((x) => x !== r); el.remove(); refresh(); });
+      const relabel = () => remove.setAttribute('aria-label', `Remove ${r.name || r.code || 'this row'}`);
+      code.addEventListener('input', relabel); name.addEventListener('input', relabel);
+      remove.addEventListener('click', () => {
+        // Focus goes to the next row's value (or the previous one), never lost to the top of the page.
+        const at = rows.indexOf(r);
+        rows = rows.filter((x) => x !== r); el.remove(); refresh();
+        const near = rows.slice(at).concat(rows.slice(0, at).reverse()).find((x) => x.el && !x.el.hidden);
+        (near?.valueEl || addRow).focus();
+      });
       el = h('div', { class: 'prow prow-custom' }, h('div', { class: 'prow-custom-grid' }, code, name, value, unit, remove), h('div', { class: 'prow-was' }));
     } else {
       el = h('div', { class: 'prow' },
@@ -108,6 +116,8 @@ export function editorView(app, d) {
   /** Show every row again, so a row an error points to is never hidden. */
   function clearFilter() { find.value = ''; onlyChanged.checked = false; applyFilter(); }
   find.addEventListener('input', applyFilter);
+  // Enter in the search box searches; it must not send the whole settings form.
+  find.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
   onlyChanged.addEventListener('change', applyFilter);
   const pasteNote = h('p', { class: 'hint paste-note' });
   const pasteBtn = Button({ label: 'Paste a list of settings', icon: icon('table', 18), block: true });
@@ -121,17 +131,23 @@ export function editorView(app, d) {
   /** Put values from a pasted list or another drive into this list. Returns a sentence saying what happened. */
   function fillIn(params, from) {
     let updated = 0, added = 0, full = 0;
+    const units = [];
     for (const p of params) {
       const hit = rows.find((r) => sameKey(r, p));
-      if (hit) { if (hit.value !== p.value) { hit.value = p.value; updated++; } if (!hit.unit && p.unit) hit.unit = p.unit; continue; }
+      if (hit) {
+        if (hit.value !== p.value) { hit.value = p.value; updated++; }
+        if (!hit.unit && p.unit) hit.unit = p.unit;
+        else if (hit.unit && p.unit && hit.unit.toLowerCase() !== p.unit.toLowerCase()) units.push(`${hit.code || hit.name} (${p.unit} there, ${hit.unit} here)`);
+        continue;
+      }
       if (rows.length >= LIMITS.params) { full++; continue; }
       rows.push({ code: p.code, name: p.name, unit: p.unit, value: p.value, custom: true }); added++;
     }
     clearFilter();
     draw();
-    const msg = `From ${from}: ${plural(updated, 'value')} filled in, ${plural(added, 'new parameter')} added${full ? `, ${plural(full, 'row')} didn\u2019t fit (limit ${LIMITS.params})` : ''}. Check them, then save.`;
+    const msg = `From ${from}: ${plural(updated, 'value')} filled in, ${plural(added, 'new parameter')} added${full ? `, ${plural(full, 'row')} didn\u2019t fit (limit ${LIMITS.params})` : ''}.${units.length ? ` Different units: ${units.slice(0, 3).join(', ')}${units.length > 3 ? ` and ${units.length - 3} more` : ''}.` : ''} Check them, then save.`;
     pasteNote.textContent = msg;
-    toast(msg, full ? 'warn' : 'ok');
+    toast(msg, full || units.length ? 'warn' : 'ok');
   }
 
   // Copy from a twin drive: same-model drives first. A different motor nameplate gets a warning,
@@ -144,12 +160,16 @@ export function editorView(app, d) {
     const choose = (src) => {
       const motorText = (x) => MOTOR_FIELDS.filter(([k]) => x.motor[k]).map(([k, label, unit]) => `${x.motor[k]} ${unit || label}`).join(', ');
       const differs = MOTOR_FIELDS.some(([k]) => src.motor[k] && d.motor[k] && String(src.motor[k]).trim().toLowerCase() !== String(d.motor[k]).trim().toLowerCase());
+      // No nameplate on this drive means the motors can't be compared: say so rather than copy silently.
+      const unknown = !differs && Object.keys(src.motor).length > 0 && !Object.keys(d.motor).length;
       const copy = () => { s.close(true); fillIn(currentRevision(src).params, src.tag); };
-      if (!differs) { copy(); return; }
+      if (!differs && !unknown) { copy(); return; }
       const go = Button({ label: 'Copy the settings anyway', variant: 'primary', block: true, onClick: copy });
       area.replaceChildren(
         h('div', { class: 'notice notice-warn', role: 'alert' }, icon('alert', 18), h('span', {},
-          `${src.tag}’s motor is ${motorText(src)}. This one is ${motorText(d)}. Motor settings like current limit, overload and base speed must match the motor on this drive: check each one before you save.`)),
+          unknown
+            ? `${src.tag}’s motor is ${motorText(src)}. This drive’s motor nameplate isn’t filled in, so they can’t be compared. Motor settings like current limit, overload and base speed must match the motor on this drive: check each one before you save.`
+            : `${src.tag}’s motor is ${motorText(src)}. This one is ${motorText(d)}. Motor settings like current limit, overload and base speed must match the motor on this drive: check each one before you save.`)),
         go, Button({ label: 'Pick another drive', block: true, onClick: () => { area.replaceChildren(...listButtons()); area.querySelector('button')?.focus(); } }));
       go.focus();
     };
@@ -161,6 +181,7 @@ export function editorView(app, d) {
   });
 
   const draw = () => { list.replaceChildren(...rows.map(rowEl)); refresh(); applyFilter(); };
+  enterMovesOn(list, 'input.prow-value, input.prow-code-in, input.prow-name-in, input.prow-unit-in');
 
   // Paste a list from a spreadsheet, the drive software's export, or notes.
   pasteBtn.addEventListener('click', () => {
@@ -174,7 +195,7 @@ export function editorView(app, d) {
       parsed = parseParamList(box.value);
       const n = parsed.rows.length;
       const notes = [];
-      if (parsed.skipped) notes.push(`${plural(parsed.skipped, 'line')} skipped because ${parsed.skipped === 1 ? 'it has' : 'they have'} no number and value`);
+      if (parsed.skipped) notes.push(`${plural(parsed.skipped, 'line')} not used (no number and value${parsed.rows.length >= LIMITS.params ? `, or past the ${LIMITS.params} limit` : ''})`);
       if (parsed.repeated) notes.push(`${plural(parsed.repeated, 'parameter')} listed twice, so the last line is used`);
       out.textContent = n ? `${plural(n, 'setting')} found${notes.length ? ', ' + notes.join(', ') : ''}.` : 'No settings found yet. Each line needs a parameter number and a value.';
       use.disabled = !n;
@@ -239,7 +260,7 @@ export function editorView(app, d) {
     const ok = await app.commit(next);
     saving = false;
     if (!ok) return;
-    app.leaveGuard = null;
+    app.leaveGuard = null; app.isDirty = null;
     toast(rev ? 'New version saved' : 'Settings saved');
     app.go(`#/drive/${d.id}`);
   });
@@ -250,6 +271,7 @@ export function editorView(app, d) {
     form);
   return {
     title: `Settings for ${d.tag}`, node,
+    isDirty: () => !(changes() === 0 && !rows.some((r) => r.custom && (r.code || r.name) && !current.some((p) => sameKey(p, r)))),
     leaveGuard: () => (changes() === 0 && !rows.some((r) => r.custom && (r.code || r.name) && !current.some((p) => sameKey(p, r))) ? Promise.resolve(true)
       : ask({ title: 'Leave without saving?', body: 'The settings you typed here will be lost.', yes: 'Leave', no: 'Keep editing', danger: true })),
   };

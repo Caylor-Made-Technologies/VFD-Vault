@@ -79,7 +79,7 @@ export function formView(app, drive) {
     const ok = await app.putDrive(next);
     saving = false;
     if (!ok) return;
-    app.leaveGuard = null;
+    app.leaveGuard = null; app.isDirty = null;
     toast(editing ? 'Details saved' : `${next.tag} added`);
     app.go(editing ? `#/drive/${next.id}` : `#/drive/${next.id}/settings`);
   });
@@ -89,6 +89,7 @@ export function formView(app, drive) {
     form);
   return {
     title: editing ? `Edit ${drive.tag}` : 'Add a drive', node,
+    isDirty: () => JSON.stringify(values()) !== start,
     leaveGuard: () => (JSON.stringify(values()) === start ? Promise.resolve(true) : ask({ title: 'Leave without saving?', body: 'The changes on this form will be lost.', yes: 'Leave', no: 'Keep editing', danger: true })),
     after: () => { if (!editing) f.tag.focus({ preventScroll: true }); },
   };

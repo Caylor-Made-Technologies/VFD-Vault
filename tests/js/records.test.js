@@ -65,7 +65,7 @@ test('checks against the drive: recorded, capped, and due on schedule', () => {
   assert.equal(checkDue(crit, T0 + 92 * DAY).due, true, 'critical drives every 3 months');
   assert.equal(checkDue({ ...d, service: 'spare' }, T0 + 999 * DAY), null, 'spares are not checked');
   d = addCheck(d, { by: 'Jo', checked: 8, different: 1, skipped: 2, note: 'P041 was 1.0' }, T0 + 300 * DAY);
-  assert.equal(lastCheck(d).different, 1);
+  assert.equal(lastCheck(d, T0 + 300 * DAY).different, 1);
   assert.equal(checkDue(d, T0 + 366 * DAY).due, false, 'a check restarts the clock');
   assert.equal(cleanCheck({ id: uid(), at: T0, checked: -1, different: 1.5 }).checked, 0);
   assert.equal(cleanCheck({ id: uid(), at: 'yesterday' }), null);
@@ -144,7 +144,7 @@ test('review fixes: paste parser headers, decimal commas, quotes, repeats, and l
   assert.deepEqual(parseParamList('P1,"Mode; auto",5').rows[0], { code: 'P1', name: 'Mode; auto', value: '5', unit: '' }, 'a semicolon inside quotes is not a separator');
   const twice = parseParamList('P1,1\nP1,2');
   assert.deepEqual([twice.rows.length, twice.rows[0].value, twice.repeated], [1, '2', 1], 'the last line wins and the repeat is counted');
-  assert.equal(parseParamList('x'.repeat(30) + ',5').skipped, 1, 'a code longer than the limit is skipped, not cut');
+  assert.equal(parseParamList('P' + '1'.repeat(30) + ',5').skipped, 1, 'a code longer than the limit is skipped, not cut');
   const t = Date.now();
   parseParamList(Array.from({ length: 50 }, () => 'P1 ' + ' '.repeat(8000) + '1!').join('\n'));
   assert.ok(Date.now() - t < 500, 'long runs of spaces parse quickly');
@@ -167,4 +167,48 @@ test('review fixes: real dates only, newest kept at the limit, checks replace by
   assert.equal(checkDue(drift, T0 + 400 * 864e5).due, true, 'a check stamped years ahead does not mute the reminder');
   const many = cleanDrive({ ...c, checks: Array.from({ length: LIMITS.checks + 20 }, (_, i) => ({ id: uid(), at: T0 + i * 1000, checked: i })) });
   assert.equal(many.checks.at(-1).checked, LIMITS.checks + 19, 'over the limit, the newest checks are kept');
+});
+
+test('batch 2 review fixes: deletions stick, newer edits win, units and decimal commas compare sensibly', async () => {
+  const { mergeDrives, makeBackup, parseBackup } = await import('../../src/core/backup.js');
+  let d = withSettings(newDrive({ tag: 'M' }, T0), T0);
+  const f1 = { id: uid(), on: '2026-12-01', code: 'F5', note: 'first' };
+  d = putFault(d, f1, T0 + DAY);
+  const oldCopy = d;
+  // Deleted here, then an older backup that still has it is restored: it stays deleted.
+  d = removeFault(d, f1.id, T0 + 2 * DAY);
+  assert.deepEqual(d.gone, [f1.id]);
+  assert.equal(removeFault(d, 'nothere1', T0 + 3 * DAY), d, 'deleting what is not there changes nothing');
+  const back = parseBackup(JSON.stringify(makeBackup({ drives: [oldCopy] })), T0);
+  const merged = mergeDrives([d], back.drives).drives[0];
+  assert.equal(merged.faults.length, 0, 'a deleted fault does not come back from an older backup');
+  assert.deepEqual(merged.gone, [f1.id]);
+  // The same fault edited on two phones: the newer edit wins, whichever copy is newer overall.
+  const a = putFault(oldCopy, { ...f1, note: 'edited later' }, T0 + 5 * DAY);
+  const b = { ...putFault(oldCopy, { ...f1, note: 'edited earlier' }, T0 + 4 * DAY), updatedAt: T0 + 9 * DAY };
+  assert.equal(mergeDrives([b], [a]).drives[0].faults[0].note, 'edited later');
+  assert.equal(cleanDrive({ ...a, gone: [f1.id, 'bad id!', f1.id] }, T0).faults.length, 0, 'gone ids filter on load, bad ids dropped');
+  // Checks stamped in the future are not "the last check".
+  let c = addCheck(d, { checked: 1 }, T0 + 10 * DAY);
+  c = { ...c, checks: [...c.checks, cleanCheck({ id: uid(), at: T0 + 400 * DAY, checked: 1 })] };
+  assert.equal(lastCheck(c, T0 + 11 * DAY).at, T0 + 10 * DAY);
+  assert.equal(cleanCheck({ id: uid(), at: T0, different: 1, kept: 'drive', diffs: [{ code: 'P1', record: '1', seen: '2' }, null, { record: 'x' }] }).diffs.length, 1);
+  assert.equal(cleanCheck({ id: uid(), at: T0, kept: 'drive' }).kept, '', 'nothing different means nothing kept');
+  // Values
+  assert.equal(sameValue('1,5', '1.5'), true);
+  assert.equal(sameValue('10 s', '10'), true);
+  assert.equal(sameValue('10 s', '10 min'), false, 'different units are different settings');
+  assert.equal(sameValue('10s', '10 S'), true);
+  assert.equal(sameValue('abc', '10'), false);
+});
+
+test('batch 2 review fixes: the paste parser', () => {
+  assert.deepEqual(parseParamList('P042, Accel, 10,5, s').rows[0], { code: 'P042', name: 'Accel', value: '10,5', unit: 's' }, 'decimal comma inside a ", " list');
+  assert.equal(parseParamList('P041: 10').rows[0]?.code, 'P041', 'a trailing colon is not part of the number');
+  assert.equal(parseParamList('P041=,10').rows[0]?.code, 'P041');
+  assert.deepEqual(parseParamList('Accel, 10').rows[0], { code: '', name: 'Accel', value: '10', unit: '' }, 'no digit: a name, not a number');
+  assert.equal(parseParamList('Name, Value\nAccel, 10').rows.length, 1, 'a two-column header is skipped');
+  const many = Array.from({ length: LIMITS.params + 7 }, (_, i) => `P${i}, ${i}`).join('\n');
+  const r = parseParamList(many);
+  assert.deepEqual([r.rows.length, r.skipped], [LIMITS.params, 7], 'lines past the limit are counted, not dropped silently');
 });

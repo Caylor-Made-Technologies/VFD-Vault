@@ -59,7 +59,13 @@ export function listView(app) {
   const remind = backupReminder(app);
   if (remind) {
     root.append(h('div', { class: 'notice notice-warn' }, icon('alert', 18),
-      h('span', {}, remind, ' ', h('a', { class: 'link', href: '#/more' }, 'Download a backup on More'), '.')));
+      h('span', {}, remind),
+      Button({ label: 'Download backup', icon: icon('download', 18), onClick: async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        // Loaded only when tapped, so the backup code costs the drive list nothing at first paint.
+        const { downloadFullBackup } = await import('./backupfile.js');
+        if (await downloadFullBackup(app)) b.closest('.notice')?.remove(); else b.disabled = false;
+      } })));
   }
   if (samples) root.append(h('p', { class: 'muted small' }, 'Sample drives are marked. Remove them any time from More.'));
 

@@ -1,11 +1,13 @@
 // One drive: the picture, its current settings, details, motor nameplate, lifecycle, photos, notes.
 import { currentRevision, SERVICE, LIFECYCLE, MOTOR_FIELDS, LIMITS, VERSION_LABELS, lifecycleFlag, checkDue, uid } from '../core/model.js';
-import { ioBlock, faultBlock, checkBlock, logFaultButton } from './records.js';
+import { ioBlock, faultBlock, checkBlock } from './records.js';
 import { shrinkPhoto } from '../store.js';
 import { h, icon, pill, Button, Card, EmptyState, Sheet, fmtDateTime, fmtDay, agoPhrase, plural, toast, armedButton, screenHead, section, download } from './dom.js';
 import { driveHero } from './hero.js';
 
 let urls = [];
+/** A section the app can bring into view after a save (see app.focusSection). */
+const sec = (id, title, ...kids) => { const el = section(title, ...kids); el.id = 'sec-' + id; el.querySelector('h2').tabIndex = -1; return el; };
 const freeUrls = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; };
 
 export function driveView(app, d) {
@@ -32,10 +34,7 @@ export function driveView(app, d) {
     h('div', { class: 'actions-row' },
       Button({ label: 'History', href: `#/drive/${d.id}/history`, icon: icon('history', 18) }),
       Button({ label: 'Print sheet', href: `#/drive/${d.id}/print`, icon: icon('print', 18) }),
-      Button({ label: 'Edit details', href: `#/drive/${d.id}/edit`, icon: icon('edit', 18) })),
-    h('div', { class: 'actions-row actions-row-2' },
-      logFaultButton(app, d),
-      rev ? Button({ label: 'Check against drive', href: `#/drive/${d.id}/check`, icon: icon('check', 18) }) : null)));
+      Button({ label: 'Edit details', href: `#/drive/${d.id}/edit`, icon: icon('edit', 18) }))));
 
   // current settings
   if (rev && rev.params.length) {
@@ -58,12 +57,8 @@ export function driveView(app, d) {
   const dl = (pairs) => h('dl', { class: 'facts' }, ...pairs.filter(([, v]) => v).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const details = dl([['Brand', d.brand], ['Model', d.model], ['Catalog number', d.catalog], ['Serial', d.serial], ['Firmware', d.firmware], ['Area', d.area], ['Status', SERVICE[d.service]]]);
   const motor = dl(MOTOR_FIELDS.map(([k, label, unit]) => [label, d.motor[k] ? d.motor[k] + (unit ? ' ' + unit : '') : '']));
-  root.append(section('Drive', details.childNodes.length ? Card({}, details) : Card({}, h('p', { class: 'muted' }, 'No details yet. '), h('a', { class: 'link', href: `#/drive/${d.id}/edit` }, 'Add details'))));
-  root.append(section('Motor nameplate', motor.childNodes.length ? Card({}, motor) : Card({}, h('p', { class: 'muted' }, 'Not filled in. '), h('a', { class: 'link', href: `#/drive/${d.id}/edit` }, 'Add the nameplate'))));
-
-  root.append(section('Fault log', faultBlock(app, d)));
-  root.append(section('Checked against the drive', checkBlock(app, d)));
-  root.append(section('Wiring and I/O', ioBlock(app, d)));
+  const driveSec = (section('Drive', details.childNodes.length ? Card({}, details) : Card({}, h('p', { class: 'muted' }, 'No details yet. '), h('a', { class: 'link', href: `#/drive/${d.id}/edit` }, 'Add details'))));
+  const motorSec = (section('Motor nameplate', motor.childNodes.length ? Card({}, motor) : Card({}, h('p', { class: 'muted' }, 'Not filled in. '), h('a', { class: 'link', href: `#/drive/${d.id}/edit` }, 'Add the nameplate'))));
 
   const lc = d.lifecycle;
   const lcCard = Card({ tone: flag === 'alarm' ? 'alarm' : flag ? 'warn' : undefined },
@@ -72,12 +67,17 @@ export function driveView(app, d) {
       : flag === 'warn' ? 'End of sale has been announced. Consider buying a spare while you still can.'
         : flag === 'stale' ? 'Last checked over a year ago. Look it up on the maker’s lifecycle page and update it.'
           : 'Look the catalog number up on the maker’s product lifecycle page and record what it says and the date you checked.'));
-  root.append(section('Lifecycle', lcCard));
-
-  root.append(section('Photos', photoBlock(app, d)));
+  // Order: what a tech at the cabinet reaches for first (settings, faults, wiring), then the record keeping.
+  root.append(
+    sec('faults', 'Fault log', faultBlock(app, d)),
+    sec('wiring', 'Wiring and I/O', ioBlock(app, d)));
   if (d.notes) root.append(section('Notes', Card({}, h('p', { class: 'notes' }, d.notes))));
-
-  root.append(section('Share', shareBlock(app, d)));
+  root.append(
+    sec('checks', 'Checked against the drive', checkBlock(app, d)),
+    section('Photos', photoBlock(app, d)),
+    motorSec, driveSec,
+    section('Lifecycle', lcCard),
+    section('Share', shareBlock(app, d)));
 
   root.append(h('div', { class: 'danger-zone' }, armedButton({
     label: 'Delete this drive', armedLabel: 'Tap again to delete ' + d.tag + ' and its history',

@@ -71,13 +71,22 @@ export const ErrorState = (o) => stateBox('error', o);
 
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const openSheets = new Set();
+/**
+ * For a screen change: closes every open sheet. If one holds unsaved typing, it shows its
+ * "Discard what you typed?" prompt instead and this returns false, so the caller can stay put.
+ */
+export function closeSheets() {
+  for (const s of openSheets) if (s.dirty()) { s.close(); return false; }
+  for (const s of [...openSheets]) s.close(true);
+  return true;
+}
+
 /**
  * Bottom sheet on phones, dialog on wide screens. Returns { el, body, close }. Esc and backdrop close it;
  * focus is trapped inside and given back to whatever opened it.
- */
-/**
- * A bottom sheet. isDirty: optional () => boolean. While it returns true, Esc, the backdrop and the X
- * ask "Discard what you typed?" inside the sheet instead of closing. close(true) always closes.
+ * isDirty: optional () => boolean. While it returns true, Esc, the backdrop and the X ask
+ * "Discard what you typed?" inside the sheet instead of closing. close(true) always closes.
  */
 export function Sheet({ title, onClose, isDirty } = {}) {
   const prev = document.activeElement;
@@ -115,12 +124,15 @@ export function Sheet({ title, onClose, isDirty } = {}) {
     if (!open) return;
     if (force !== true && isDirty && isDirty()) { confirmDiscard(); return; }
     open = false;
+    openSheets.delete(entry);
     document.removeEventListener('keydown', onKey);
     el.dataset.shown = backdrop.dataset.shown = 'false';
     setTimeout(() => { el.remove(); backdrop.remove(); }, reduced() ? 0 : 260);
     if (prev && prev.focus) prev.focus();
     if (onClose) onClose();
   }
+  const entry = { close, dirty: () => !!(isDirty && isDirty()) };
+  openSheets.add(entry);
   closeBtn.addEventListener('click', () => close());
   backdrop.addEventListener('click', () => close());
   document.addEventListener('keydown', onKey);

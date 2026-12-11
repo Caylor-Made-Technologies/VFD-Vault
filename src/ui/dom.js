@@ -1,8 +1,8 @@
 // Small shared UI helpers. All text goes in with textContent (through h()), never innerHTML, so
 // anything a person types or a backup file holds is always shown as plain text.
-import { h, Button, Sheet } from '../../caylor-ui/vanilla/ui.js';
+import { h, Button, Sheet, closeSheets } from '../../caylor-ui/vanilla/ui.js';
 
-export { h, Button, Sheet };
+export { h, Button, Sheet, closeSheets };
 export { Card, EmptyState, ErrorState, Skeleton } from '../../caylor-ui/vanilla/ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -130,10 +130,14 @@ export function armedButton({ label, armedLabel, onConfirm, block = true }) {
 }
 
 /** Ask a yes/no question in a sheet. Resolves true only on the confirm button. */
-export function ask({ title, body, yes, no = 'Cancel', danger = false }) {
+/**
+ * A yes/no question in a sheet. Resolves true or false, or onClose (default false) when the sheet is
+ * closed without an answer, so a caller can tell "No" from "never mind".
+ */
+export function ask({ title, body, yes, no = 'Cancel', danger = false, onClose = false }) {
   return new Promise((resolve) => {
     let answered = false;
-    const s = Sheet({ title, onClose: () => { if (!answered) resolve(false); } });
+    const s = Sheet({ title, onClose: () => { if (!answered) resolve(onClose); } });
     const go = (v) => { answered = true; resolve(v); s.close(); };
     s.body.append(
       h('p', { class: 'sheet-text' }, body),
@@ -165,3 +169,17 @@ export function screenHead({ title, sub, back, actions }) {
 }
 
 export const section = (title, ...kids) => h('section', { class: 'sec' }, h('h2', { class: 'sec-title' }, title), ...kids);
+
+/**
+ * In a list of value boxes, Enter (or the keyboard's Next key) moves to the next box instead of sending
+ * the form, so a tech can go down the list without reaching for Save. The last box just closes the keyboard.
+ */
+export function enterMovesOn(container, selector = 'input.prow-value') {
+  container.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || !e.target.matches?.(selector)) return;
+    e.preventDefault();
+    const all = [...container.querySelectorAll(selector)].filter((x) => !x.closest('[hidden]'));
+    const next = all[all.indexOf(e.target) + 1];
+    if (next) next.focus(); else e.target.blur();
+  });
+}

@@ -5,7 +5,8 @@ import { drivesToCSV } from '../core/csv.js';
 import { cleanSettings, keepAside } from '../core/state.js';
 import { LIMITS } from '../core/model.js';
 import { dataUrlToBlob } from '../store.js';
-import { backupBlob, backupReminder } from './backupfile.js';
+import { downloadFullBackup } from './backupfile.js';
+import { backupReminder } from './reminders.js';
 import { h, icon, Button, Card, field, input, select, toast, ask, download, screenHead, section, plural, agoPhrase, fmtDateTime } from './dom.js';
 import { BUSINESS } from './pages.js';
 import { VERSION } from '../version.js';
@@ -38,16 +39,8 @@ export function moreView(app) {
   backupBtn.addEventListener('click', async () => {
     backupBtn.disabled = true;
     try {
-      const { blob, missed } = await backupBlob(app);
-      download(`vfd-vault-backup-${stamp()}.json`, blob);
-      // Remember when, for the reminder. A failed save here only means the reminder may show early.
-      if (await app.commit({ ...app.state, settings: { ...app.state.settings, lastBackupAt: Date.now() } })) {
-        lastLine.textContent = lastBackupText();
-        reminder.hidden = true;
-      }
-      toast(`Backup of ${plural(app.state.drives.length, 'drive')} downloaded${missed ? `. ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : ''}`, missed ? 'warn' : 'ok');
-    } catch { toast("The backup couldn't be made. Try again.", 'alarm'); }
-    finally { backupBtn.disabled = !hasData(app); }
+      if (await downloadFullBackup(app)) { lastLine.textContent = lastBackupText(); reminder.hidden = true; }
+    } finally { backupBtn.disabled = !hasData(app); }
   });
   backupBtn.disabled = !hasData(app);
   const restoreBtn = Button({ label: 'Restore from a backup', block: true, icon: icon('upload', 18), onClick: () => restoreIn.click() });

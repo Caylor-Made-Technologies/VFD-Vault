@@ -10,7 +10,7 @@ const v100 = JSON.parse(readFileSync(new URL('../fixtures/v1.0.0-saved-state.jso
 const roundTrip = (state) => JSON.parse(JSON.stringify(state)); // what a save and reload does
 
 // Fields added by later versions, each starting empty. Everything 1.0.0 saved must come back unchanged.
-const ADDED_DRIVE = { critical: false, io: [], faults: [], checks: [] };
+const ADDED_DRIVE = { critical: false, io: [], faults: [], checks: [], gone: [] };
 const ADDED_REVISION = { label: '' };
 const asUpgraded = (d) => ({ ...d, ...ADDED_DRIVE, revisions: d.revisions.map((r) => ({ ...r, ...ADDED_REVISION })) });
 

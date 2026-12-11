@@ -181,7 +181,6 @@ p { margin: 0; }
 .actions { display: flex; flex-direction: column; gap: var(--space-2); }
 .actions-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .actions-row .btn { padding: 0 var(--space-2); font-size: var(--text-sm); flex-direction: column; gap: 2px; min-height: 64px; }
-.actions-row-2 { grid-template-columns: repeat(2, 1fr); }
 .actions-row .btn-block { width: auto; }
 .table-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--space-1)); }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
@@ -406,7 +405,7 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 .paste-note:empty { display: none; }
 
 /* quick filters on the drive list */
-.chips { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-body); font: inherit; font-size: var(--text-sm); font-weight: 600; white-space: nowrap; cursor: pointer; }
 .chip .count { font-weight: 700; color: var(--text-muted); }
 .chip[aria-pressed='true'] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
@@ -416,3 +415,11 @@ input[aria-invalid='true'] { border-color: var(--alarm); }
 @media (min-width: 520px) { .fill-from { grid-template-columns: 1fr 1fr; } }
 .pick-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: var(--tap); padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pick-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Check screen: progress and Save stay in reach at the bottom while the list scrolls. */
+.check-bar { position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--space-2); padding: var(--space-3) 0 calc(var(--space-3) + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--border); }
+.check-bar .change-count { margin: 0; }
+.check-diffs { margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: var(--text-sm); }
+.io-hint { margin: 0; font-size: var(--text-sm); color: var(--text-muted); grid-column: 1 / -1; }
+.notice .btn { margin-left: auto; flex: none; }
+.notice { flex-wrap: wrap; }

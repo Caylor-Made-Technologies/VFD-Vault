@@ -1,7 +1,7 @@
 // Backup files. A backup is a JSON file the person saves and may later restore, on this phone or
 // another. Restored files are treated as untrusted: every field is checked and capped, photos must be
 // real image data, and nothing in the file is ever put into the page as HTML.
-import { cleanDrive, LIMITS, faultOrder } from './model.js';
+import { cleanDrive, LIMITS, faultOrder, keepNewest } from './model.js';
 import { keepAside } from './state.js';
 
 export const FORMAT = 'vfd-vault-backup';
@@ -55,17 +55,22 @@ export function parseBackup(text, now = Date.now()) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Both lists combined by id, leaving out deleted ids; on a clash the newer edit wins (editedAt, else first list). */
+function unionById(first = [], second = [], gone = new Set()) {
+  const m = new Map();
+  for (const x of [...first, ...second]) {
+    if (gone.has(x.id)) continue;
+    const had = m.get(x.id);
+    if (!had || (x.editedAt || 0) > (had.editedAt || 0)) m.set(x.id, x);
+  }
+  return [...m.values()];
+}
+
 /**
  * Restores without losing anything: drives new to this phone are added; for a drive on both, the
  * settings histories are combined (no revision is ever dropped) and the newer details win.
  * @returns {{ drives: object[], added: number, updated: number, unchanged: number, full: number }}
  */
-function unionById(first = [], second = []) {
-  const m = new Map(first.map((x) => [x.id, x]));
-  for (const x of second) if (!m.has(x.id)) m.set(x.id, x);
-  return [...m.values()];
-}
-
 export function mergeDrives(current, incoming) {
   const byId = new Map(current.map((d) => [d.id, d]));
   let added = 0, updated = 0, unchanged = 0, full = 0;
@@ -80,11 +85,15 @@ export function mergeDrives(current, incoming) {
     const revisions = [...revs.values()].sort((a, b) => a.at - b.at).slice(-LIMITS.revisions);
     const newer = inc.updatedAt > cur.updatedAt ? inc : cur;
     const photos = [...new Set([...cur.photos, ...inc.photos])].slice(0, LIMITS.photos);
-    // Faults and checks are kept from both copies, like versions are, so a restore never drops one.
-    // Wiring and the critical flag are one current picture of the drive, so they follow the newer copy.
-    const faults = unionById(newer.faults, (newer === inc ? cur : inc).faults).sort(faultOrder).slice(0, LIMITS.faults);
-    const checks = unionById(newer.checks, (newer === inc ? cur : inc).checks).sort((a, b) => a.at - b.at).slice(-LIMITS.checks);
-    const merged = { ...newer, id: cur.id, revisions, photos, faults, checks, sample: cur.sample && inc.sample, createdAt: Math.min(cur.createdAt, inc.createdAt), updatedAt: Math.max(cur.updatedAt, inc.updatedAt) };
+    // Faults and checks are kept from both copies, like versions are, so a restore never drops one, but
+    // one deleted on either phone stays deleted. Wiring and the critical flag are one current picture of
+    // the drive, so they follow the newer copy.
+    const older = newer === inc ? cur : inc;
+    const goneList = [...new Set([...(older.gone || []), ...(newer.gone || [])])].slice(-LIMITS.gone);
+    const gone = new Set(goneList);
+    const faults = keepNewest(unionById(newer.faults, older.faults, gone), LIMITS.faults).sort(faultOrder);
+    const checks = unionById(newer.checks, older.checks, gone).sort((a, b) => a.at - b.at).slice(-LIMITS.checks);
+    const merged = { ...newer, id: cur.id, revisions, photos, faults, checks, gone: goneList, sample: cur.sample && inc.sample, createdAt: Math.min(cur.createdAt, inc.createdAt), updatedAt: Math.max(cur.updatedAt, inc.updatedAt) };
     if (same(merged, cur)) unchanged++; else { byId.set(cur.id, merged); updated++; }
   }
   return { drives: [...byId.values()], added, updated, unchanged, full };
