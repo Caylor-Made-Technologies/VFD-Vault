@@ -14,7 +14,8 @@ Simulator. It is **copied** into each app (no shared package). Keep every copy i
 | `three/stage.js` | Renderer + camera + room light, render on demand, DPR ≤ 2, `flyTo`, full disposal. Lazy chunk only. |
 
 ## Changes
-- 1.1.0: the vanilla `Sheet` takes `isDirty`. While it returns true, Esc, the backdrop and the X ask "Discard what you typed?" inside the sheet; `close(true)` always closes. The React `Sheet` is unchanged. Copy this version into other apps when they next need it.
+- The React components (`react/`) are unchanged since 1.0.0; 1.1.0 changed the vanilla kit and CSS only.
+- 1.1.0: the vanilla `Sheet` takes `isDirty`. While it returns true, Esc, the backdrop and the X ask "Discard what you typed?" inside the sheet; `close(true)` always closes. Also new: `closeSheets()` closes every open sheet on a screen change (one holding typing shows its prompt and returns false), and `anySheetDirty()`. The React `Sheet` is unchanged. Copy this version into other apps when they next need it.
 
 ## Accent
 Each app sets these after `tokens.css` (values must pass WCAG AA; check `--on-accent` on `--accent-strong`
