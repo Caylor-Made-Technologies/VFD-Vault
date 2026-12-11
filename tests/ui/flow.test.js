@@ -178,11 +178,11 @@ test('More: export a spreadsheet and a backup', async () => {
   assert.equal(backup.drives.length, 4);
 });
 
-test('policy pages open and say they are templates until reviewed', async () => {
+test('policy pages open and say an attorney has not reviewed them yet', async () => {
   for (const [page, heading] of [['privacy', 'Privacy policy'], ['terms', 'Terms of use'], ['about', 'About VFD Vault']]) {
     await go('#/' + page);
     assert.equal($('h1').textContent, heading);
-    if (page !== 'about') assert.match($('.prose').textContent, /reviewed by a Texas attorney/);
+    if (page !== 'about') assert.match($('.prose').textContent, /not yet reviewed by an attorney/);
     await clean(page);
   }
 });
