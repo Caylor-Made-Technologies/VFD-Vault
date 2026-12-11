@@ -61,7 +61,7 @@ test('the page keeps a strict CSP and never builds markup from strings', () => {
 });
 
 test('nothing published names the tools used to build it', () => {
-  const published = walk('.').filter((p) => !/^(node_modules|\.git|tests|scripts|src3d)[\\/]/.test(p) && !['CLAUDE.md', '_config.yml', 'package-lock.json'].includes(p) && !/\.(png|ico|woff2)$/.test(p));
+  const published = walk('.').filter((p) => !/^(node_modules|\.git|tests|scripts|src3d)([\\/]|$)/.test(p) && !['CLAUDE.md', '_config.yml', 'package-lock.json'].includes(p) && !/\.(png|ico|woff2)$/.test(p));
   for (const f of published) assert.doesNotMatch(read(f), /claude|anthropic/i, `${f} mentions a build tool`);
 });
 

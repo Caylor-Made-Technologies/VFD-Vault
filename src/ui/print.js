@@ -1,10 +1,11 @@
 // One-page settings sheets to print (or save as PDF) and keep at the panel, each with a QR code that
 // opens the drive in VFD Vault on the phone that saved it, plus a small cut-out label for the door.
 import qrcode from '../../vendor/qrcode.mjs';
-import { currentRevision, groupByArea, SERVICE, LIFECYCLE, MOTOR_FIELDS } from '../core/model.js';
+import { currentRevision, groupByArea, SERVICE, LIFECYCLE, MOTOR_FIELDS, IO_KINDS } from '../core/model.js';
 import { h, icon, Button, EmptyState, screenHead, fmtDateTime, fmtDate, fmtDay, plural } from './dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
+const IO_PRINT = 12;
 
 export function driveUrl(id, loc = location) {
   return `${loc.origin}${loc.pathname}#/drive/${id}`;
@@ -65,6 +66,11 @@ function sheet(d, printedAt) {
         h('tbody', {}, ...rev.params.map((p) => h('tr', {}, h('td', { class: 'code' }, p.code), h('td', {}, p.name), h('td', { class: 'val' }, p.value), h('td', {}, p.unit)))))
       : h('p', { class: 'sp-none' }, 'No settings recorded yet.'),
     rev?.why ? h('p', { class: 'sp-why' }, 'Reason for last change: ', rev.why) : null,
+    // Wiring is what gets lost after the settings when a drive is swapped, so it goes on the door too.
+    d.io.length ? h('table', { class: 'sp-table sp-io' },
+      h('caption', {}, 'Wiring and I/O' + (d.io.length > IO_PRINT ? ` (first ${IO_PRINT} of ${d.io.length}; the rest are in the app)` : '')),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Terminal / setting'), h('th', { scope: 'col' }, 'Function'), h('th', { scope: 'col' }, 'Note'))),
+      h('tbody', {}, ...d.io.slice(0, IO_PRINT).map((r) => h('tr', {}, h('td', { class: 'code' }, r.point || IO_KINDS[r.kind]), h('td', {}, r.func), h('td', {}, r.note))))) : null,
     d.notes ? h('p', { class: 'sp-notes' }, h('strong', {}, 'Notes: '), d.notes) : null,
     h('div', { class: 'sp-label', 'aria-label': `Cut-out door label for ${d.tag}` },
       qrSvg(url, `QR code for the door label of ${d.tag}`),

@@ -24,13 +24,13 @@ test('loading sample drives shows them grouped by area, and search filters them'
   assert.ok($$('.sec-title').length >= 2, 'grouped by area');
   assert.ok($('.notice'), 'the discontinued PowerFlex 40 is flagged');
   type($('#q'), 'vfd-204');
-  await settle();
+  await settle(200);
   assert.equal($$('.drive-row').length, 1);
   assert.match($('.drive-row .row-tag').textContent, /VFD-204/);
   type($('#q'), 'no such drive');
-  await settle();
+  await settle(200);
   assert.ok($('.none-found'));
-  byText('button', 'Clear search').click();
+  byText('button', 'Show all drives').click();
   await settle();
   assert.equal($$('.drive-row').length, 3);
   await clean('drive list');
@@ -211,7 +211,8 @@ test('a link to a drive that is not on this phone explains why', async () => {
 test('saved data survives a reload (fresh store reads what was saved)', async () => {
   const { createStore } = await import('../../src/store.js');
   const { raw } = await createStore().loadRaw();
-  assert.equal(raw.schemaVersion, 1);
+  const { SCHEMA } = await import('../../src/core/state.js');
+  assert.equal(raw.schemaVersion, SCHEMA);
   assert.equal(raw.settings.name, 'Jo');
 });
 

@@ -8,7 +8,17 @@ export const LIMITS = {
   drives: 2000, revisions: 500, params: 300, photos: 12,
   tag: 40, area: 60, brand: 40, model: 60, catalog: 60, serial: 60, firmware: 30, notes: 2000,
   motor: 16, successor: 60, code: 20, name: 60, value: 60, unit: 12, why: 300, by: 60,
+  io: 80, point: 30, func: 60, ioNote: 80, faults: 300, faultCode: 30, faultNote: 300, checks: 100, checkNote: 300,
 };
+
+/** What a saved version was: field practice names backups by status (as found, as left, and so on). */
+export const VERSION_LABELS = { '': 'No label', 'as-found': 'As found', 'as-left': 'As left', commissioned: 'Commissioned', 'after-tune': 'After tuning', 'pre-upgrade': 'Before an upgrade' };
+/** Kinds of wiring and I/O row. */
+export const IO_KINDS = { terminal: 'Terminal', switch: 'Switch or jumper', comms: 'Comms setting' };
+/** When a fault happened. */
+export const FAULT_WHEN = { '': 'Not noted', start: 'Starting', run: 'Running', stop: 'Stopping', idle: 'Stopped or idle', power: 'Power-up' };
+/** How often a drive should be checked against its record: critical drives quarterly, the rest yearly. */
+export const CHECK_DAYS = { critical: 91, normal: 365 };
 
 export const SERVICE = { 'in-service': 'In service', spare: 'Spare on the shelf', retired: 'Retired' };
 export const LIFECYCLE = { unknown: 'Not checked', active: 'Active', 'end-of-sale': 'End of sale announced', discontinued: 'Discontinued' };
@@ -43,7 +53,12 @@ export function cleanNote(v, max) {
   return [...s].slice(0, max).join('');
 }
 
-const cleanDate = (v) => (typeof v === 'string' && DATE_RE.test(v) && !Number.isNaN(Date.parse(v + 'T00:00:00Z')) ? v : '');
+// A real calendar day only: 2026-02-30 is refused, not rolled over to March.
+const cleanDate = (v) => {
+  if (typeof v !== 'string' || !DATE_RE.test(v)) return '';
+  const t = Date.parse(v + 'T00:00:00Z');
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v ? v : '';
+};
 const cleanTime = (v, fallback) => (Number.isFinite(v) && v > 946684800000 && v < 4102444800000 ? Math.round(v) : fallback);
 const pick = (v, table, dflt) => (typeof v === 'string' && Object.hasOwn(table, v) ? v : dflt);
 
@@ -78,8 +93,48 @@ export function cleanRevision(r, now) {
   if (!id) return null;
   return {
     id, at: cleanTime(r.at, now), by: cleanText(r.by, LIMITS.by), why: cleanText(r.why, LIMITS.why),
-    template: cleanText(r.template, 20), params: cleanParams(r.params),
+    template: cleanText(r.template, 20), label: pick(r.label, VERSION_LABELS, ''), params: cleanParams(r.params),
   };
+}
+
+const okId = (v) => typeof v === 'string' && ID_RE.test(v);
+/** Fault log order: newest day first; same day, last logged first. */
+export const faultOrder = (a, b) => (b.on || '').localeCompare(a.on || '') || b.at - a.at;
+/** Over the limit, drop the entries that were logged longest ago (by when they were written, not their date). */
+const keepNewest = (list, max) => (list.length <= max ? list : [...list].sort((a, b) => b.at - a.at).slice(0, max));
+
+const dedupe = (list, max, clean) => {
+  const out = [], seen = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    const c = clean(x);
+    if (!c || seen.has(c.id)) continue;
+    seen.add(c.id); out.push(c);
+    if (out.length >= max) break;
+  }
+  return out;
+};
+
+/** One wiring / I-O row: a terminal, a switch or jumper position, or a comms setting. */
+export function cleanIo(r) {
+  if (!r || typeof r !== 'object' || !okId(r.id)) return null;
+  const row = { id: r.id, kind: pick(r.kind, IO_KINDS, 'terminal'), point: cleanText(r.point, LIMITS.point), func: cleanText(r.func, LIMITS.func), note: cleanText(r.note, LIMITS.ioNote) };
+  return row.point || row.func || row.note ? row : null;
+}
+
+/** One fault from the drive's fault history. */
+export function cleanFault(f, now = Date.now()) {
+  if (!f || typeof f !== 'object' || !okId(f.id)) return null;
+  const row = { id: f.id, on: cleanDate(f.on), code: cleanText(f.code, LIMITS.faultCode), when: pick(f.when, FAULT_WHEN, ''), note: cleanNote(f.note, LIMITS.faultNote), by: cleanText(f.by, LIMITS.by), at: cleanTime(f.at, now) };
+  return row.code || row.note ? row : null;
+}
+
+/** One check of the record against the drive itself (after a swap, a restore, or on schedule). */
+export function cleanCheck(c, now = Date.now()) {
+  if (!c || typeof c !== 'object' || !okId(c.id)) return null;
+  const n = (v) => (Number.isInteger(v) && v >= 0 && v <= LIMITS.params ? v : 0);
+  const at = cleanTime(c.at, null);
+  if (at == null) return null;
+  return { id: c.id, at, by: cleanText(c.by, LIMITS.by), checked: n(c.checked), different: n(c.different), skipped: n(c.skipped), note: cleanText(c.note, LIMITS.checkNote), revision: okId(c.revision) ? c.revision : '' };
 }
 
 /**
@@ -118,6 +173,10 @@ export function cleanDrive(raw, now = Date.now()) {
     notes: cleanNote(raw.notes, LIMITS.notes),
     photos,
     revisions: revs.slice(-LIMITS.revisions),
+    critical: raw.critical === true,
+    io: dedupe(raw.io, LIMITS.io, cleanIo),
+    faults: keepNewest(dedupe(raw.faults, Infinity, (f) => cleanFault(f, now)), LIMITS.faults).sort(faultOrder),
+    checks: dedupe(raw.checks, Infinity, (c) => cleanCheck(c, now)).sort((a, b) => a.at - b.at).slice(-LIMITS.checks),
     sample: raw.sample === true,
     createdAt,
     updatedAt: Math.max(createdAt, cleanTime(raw.updatedAt, createdAt)),
@@ -126,12 +185,12 @@ export function cleanDrive(raw, now = Date.now()) {
 
 /** A new drive from the details form. */
 export function newDrive(fields, now = Date.now()) {
-  return cleanDrive({ ...fields, id: uid(), revisions: [], photos: [], createdAt: now, updatedAt: now }, now);
+  return cleanDrive({ ...fields, id: uid(), revisions: [], photos: [], io: [], faults: [], checks: [], createdAt: now, updatedAt: now }, now);
 }
 
 /** New details for an existing drive (the settings history and photos are kept as they are). */
 export function updateDetails(drive, fields, now = Date.now()) {
-  const next = cleanDrive({ ...drive, ...fields, id: drive.id, revisions: drive.revisions, photos: drive.photos, createdAt: drive.createdAt, sample: drive.sample, updatedAt: now }, now);
+  const next = cleanDrive({ ...drive, ...fields, id: drive.id, revisions: drive.revisions, photos: drive.photos, io: drive.io, faults: drive.faults, checks: drive.checks, createdAt: drive.createdAt, sample: drive.sample, updatedAt: now }, now);
   return next || drive;
 }
 
@@ -149,13 +208,13 @@ export function sameParams(a, b) {
  * Saves a new settings snapshot. Returns { drive, changed: false } and the same drive when nothing
  * differs from the newest revision, so the history only holds real changes.
  */
-export function addRevision(drive, { params, by, why, template }, now = Date.now()) {
+export function addRevision(drive, { params, by, why, template, label }, now = Date.now()) {
   const clean = cleanParams(params);
   const prev = currentParams(drive);
   if (drive.revisions.length && sameParams(prev, clean)) return { drive, changed: false };
   if (!drive.revisions.length && !clean.length) return { drive, changed: false };
   const at = Math.max(now, (currentRevision(drive)?.at || 0) + 1);
-  const rev = { id: uid(), at, by: cleanText(by, LIMITS.by), why: cleanText(why, LIMITS.why), template: cleanText(template, 20), params: clean };
+  const rev = { id: uid(), at, by: cleanText(by, LIMITS.by), why: cleanText(why, LIMITS.why), template: cleanText(template, 20), label: pick(label, VERSION_LABELS, ''), params: clean };
   const revisions = [...drive.revisions, rev].slice(-LIMITS.revisions);
   return { drive: { ...drive, revisions, updatedAt: Math.max(now, drive.updatedAt + 1) }, changed: true };
 }
@@ -229,4 +288,153 @@ export function lifecycleFlag(drive, now = Date.now()) {
 export function tagTaken(drives, tag, exceptId) {
   const t = cleanText(tag, LIMITS.tag).toLowerCase();
   return !!t && drives.some((d) => d.id !== exceptId && d.tag.toLowerCase() === t);
+}
+
+/** Replace a drive's wiring / I-O list (cleaned, capped). */
+export function setIo(drive, rows, now = Date.now()) {
+  return { ...drive, io: dedupe(rows, LIMITS.io, cleanIo), updatedAt: Math.max(now, drive.updatedAt + 1) };
+}
+
+/** Add or replace one fault (matched by id). Newest first. */
+export function putFault(drive, fault, now = Date.now()) {
+  const f = cleanFault({ ...fault, at: fault.at || now }, now);
+  if (!f) return drive;
+  const faults = keepNewest([f, ...drive.faults.filter((x) => x.id !== f.id)], LIMITS.faults).sort(faultOrder);
+  return { ...drive, faults, updatedAt: Math.max(now, drive.updatedAt + 1) };
+}
+
+export function removeFault(drive, id, now = Date.now()) {
+  return { ...drive, faults: drive.faults.filter((f) => f.id !== id), updatedAt: Math.max(now, drive.updatedAt + 1) };
+}
+
+/** Faults by code, most frequent first: [{ code, count, last }]. A code that keeps coming back is worth a look. */
+export function faultCounts(drive) {
+  const m = new Map();
+  for (const f of drive.faults) {
+    if (!f.code) continue;
+    const k = f.code.toUpperCase();
+    const e = m.get(k) || { code: f.code, count: 0, last: '' };
+    e.count++; if ((f.on || '') > e.last) e.last = f.on || '';
+    m.set(k, e);
+  }
+  return [...m.values()].sort((a, b) => b.count - a.count || b.last.localeCompare(a.last));
+}
+
+/** Record a check against the drive. */
+export function addCheck(drive, check, now = Date.now()) {
+  const c = cleanCheck({ ...check, id: check.id || uid(), at: now }, now);
+  if (!c) return drive;
+  return { ...drive, checks: [...drive.checks.filter((x) => x.id !== c.id), c].sort((a, b) => a.at - b.at).slice(-LIMITS.checks), updatedAt: Math.max(now, drive.updatedAt + 1) };
+}
+
+export const lastCheck = (drive) => (drive.checks?.length ? drive.checks[drive.checks.length - 1] : null);
+
+/**
+ * Is a check against the drive due? Only for in-service drives with saved settings.
+ * Counts from the last check, or from when settings were first written down.
+ * @returns {{ due: boolean, days: number, since: number } | null} days: the interval; since: start time.
+ */
+export function checkDue(drive, now = Date.now()) {
+  if (drive.service !== 'in-service' || !drive.revisions.length) return null;
+  const days = drive.critical ? CHECK_DAYS.critical : CHECK_DAYS.normal;
+  // A check stamped in the future (a phone with a wrong clock) doesn't count, so it can't mute the reminder.
+  const last = drive.checks.filter((c) => c.at <= now + 864e5).at(-1);
+  const since = last?.at ?? drive.revisions[0].at;
+  return { due: now - since > days * 864e5, days, since };
+}
+
+/**
+ * Compare what the drive shows against the record. seen: Map(paramKey -> value typed, or null = skipped).
+ * Values match when they are equal as written, or equal as numbers (60 and 60.0).
+ */
+export function sameValue(a, b) {
+  const x = cleanText(a, LIMITS.value), y = cleanText(b, LIMITS.value);
+  if (x.toLowerCase() === y.toLowerCase()) return true;
+  const num = /^[-+]?(?:\d+\.?\d*|\.\d+)$/;
+  return num.test(x) && num.test(y) && Number(x) === Number(y);
+}
+
+const HEADER_WORDS = /^(no\.?|#|code|param(eter)?s?( no\.?| number| code)?|number|id|name|description|value|setting|data|current|unit|units|tag)$/i;
+const MAX_LINE = 240;
+
+/** Split one line on sep, outside double quotes ("" inside quotes is one quote). */
+function splitCsv(line, sep) {
+  const out = []; let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === sep) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out.map((c) => c.trim());
+}
+
+/** Which separator the line uses: tab, then semicolon, then comma, each counted outside quotes.
+ *  A comma between two digits (10,5) is a decimal comma, not a separator. */
+function pickSeparator(line) {
+  let q = false, semi = false, commas = 0, decimalOnly = true;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') q = !q;
+    else if (!q && ch === '\t') return '\t';
+    else if (!q && ch === ';') semi = true;
+    else if (!q && ch === ',') { commas++; if (!(/\d/.test(line[i - 1] || '') && /\d/.test(line[i + 1] || ''))) decimalOnly = false; }
+  }
+  if (semi) return ';';
+  // "P041 Accel 10,5 s" has one comma between digits in a line of words: a decimal comma.
+  return commas && (!decimalOnly || commas > 1 || !/\s/.test(line)) ? ',' : null;
+}
+
+/** "P041 Accel Time 1 10.0 s": first word is the number, the last number is the value, then an optional unit. */
+function parseWords(line) {
+  const w = line.split(/\s+/);
+  if (w.length < 2) return null;
+  let unit = '';
+  if (w.length >= 3 && /^[A-Za-z%°/]{1,8}$/.test(w[w.length - 1])) unit = w.pop();
+  const value = w.pop();
+  if (!/^[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value)) return null;
+  const code = w.shift();
+  if (!code) return null;
+  return { code, name: w.join(' '), value, unit };
+}
+
+/**
+ * Parses a pasted list of settings (from a spreadsheet, drive software export or typed notes).
+ * Columns split by tab, semicolon or comma: 2 columns = number, value; 3 = number, name, value;
+ * 4 or more = number, name, value, unit. Without separators: "P041 Accel Time 1 10.0 s".
+ * A header row (Code, Name, Value...) is skipped. Lines are cut at 240 characters so one odd line
+ * can't hold up the phone.
+ * @returns {{ rows: Array<{code,name,value,unit}>, skipped: number, repeated: number }}
+ */
+export function parseParamList(text) {
+  const rows = [];
+  let skipped = 0, repeated = 0;
+  const seen = new Map();
+  const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n').slice(0, LIMITS.params * 3);
+  for (const raw of lines) {
+    const line = raw.trim().slice(0, MAX_LINE);
+    if (!line) continue;
+    let r = null;
+    const sep = pickSeparator(line);
+    if (sep) {
+      const c = splitCsv(line, sep);
+      if (c.length === 2) r = { code: c[0], name: '', value: c[1], unit: '' };
+      else if (c.length === 3) r = { code: c[0], name: c[1], value: c[2], unit: '' };
+      else if (c.length >= 4) r = { code: c[0], name: c[1], value: c[2], unit: c[3] };
+    } else {
+      r = parseWords(line);
+    }
+    // A header row: the first cells are column names, not a parameter.
+    if (r && rows.length === 0 && HEADER_WORDS.test(r.code.trim()) && (HEADER_WORDS.test(r.value.trim()) || HEADER_WORDS.test(r.name.trim()))) continue;
+    const c = r && r.code.length <= LIMITS.code ? cleanParam(r) : null;
+    if (!c || !c.code && !c.name) { skipped++; continue; }
+    const key = (c.code || c.name).toLowerCase();
+    if (seen.has(key)) { rows[seen.get(key)] = c; repeated++; continue; }
+    seen.set(key, rows.length);
+    rows.push(c);
+    if (rows.length >= LIMITS.params) break;
+  }
+  return { rows, skipped, repeated };
 }

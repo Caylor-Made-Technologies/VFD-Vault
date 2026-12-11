@@ -1,9 +1,20 @@
 // All drives on this phone, grouped by area, with search. The first screen.
-import { searchDrives, groupByArea, currentRevision, lifecycleFlag, SERVICE } from '../core/model.js';
+import { searchDrives, groupByArea, currentRevision, lifecycleFlag, checkDue, faultCounts, SERVICE } from '../core/model.js';
 import { h, icon, pill, agoPhrase, plural, EmptyState, Button, toast } from './dom.js';
 import { sampleDrives } from './samples.js';
+import { backupReminder } from './reminders.js';
 
 let lastQuery = '';
+let lastFilter = 'all';
+
+// Quick filters over the list. "Needs a look": anything the app is warning about.
+const repeatFault = (d) => faultCounts(d).some((c) => c.count > 1);
+const FILTERS = [
+  ['all', 'All', () => true],
+  ['attention', 'Needs a look', (d) => !!lifecycleFlag(d) || !!checkDue(d)?.due || repeatFault(d)],
+  ['critical', 'Critical', (d) => d.critical],
+  ['check', 'Check due', (d) => !!checkDue(d)?.due],
+];
 
 export function listView(app) {
   const drives = app.state.drives;
@@ -45,7 +56,21 @@ export function listView(app) {
     root.append(h('div', { class: 'notice notice-warn' }, icon('alert', 18),
       h('span', {}, `${plural(flagged.length, 'drive')} ${flagged.length === 1 ? 'needs' : 'need'} a lifecycle look: discontinued, end of sale announced, or not checked in a year.`)));
   }
+  const remind = backupReminder(app);
+  if (remind) {
+    root.append(h('div', { class: 'notice notice-warn' }, icon('alert', 18),
+      h('span', {}, remind, ' ', h('a', { class: 'link', href: '#/more' }, 'Download a backup on More'), '.')));
+  }
   if (samples) root.append(h('p', { class: 'muted small' }, 'Sample drives are marked. Remove them any time from More.'));
+
+  const counts = Object.fromEntries(FILTERS.map(([k, , fn]) => [k, drives.filter(fn).length]));
+  if (!counts[lastFilter]) lastFilter = 'all';
+  const chips = FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, label]) => {
+    const b = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === lastFilter) }, label, h('span', { class: 'count' }, String(counts[k])));
+    b.addEventListener('click', () => { lastFilter = k; for (const c of chips) c.setAttribute('aria-pressed', String(c === b)); draw(); });
+    return b;
+  });
+  if (chips.length > 1) root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, ...chips));
 
   const results = h('div', { class: 'results' });
   const status = h('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
@@ -53,19 +78,23 @@ export function listView(app) {
 
   const draw = () => {
     lastQuery = search.value;
-    const found = searchDrives(drives, search.value);
+    const keep = FILTERS.find(([k]) => k === lastFilter)[2];
+    const found = searchDrives(drives, search.value).filter(keep);
     results.replaceChildren();
     if (!found.length) {
-      results.append(h('div', { class: 'none-found' }, h('p', {}, 'No drive matches “', search.value.trim(), '”.'), Button({ label: 'Clear search', size: 'sm', onClick: () => { search.value = ''; draw(); search.focus(); } })));
+      const what = search.value.trim() ? h('p', {}, 'No drive matches “', search.value.trim(), '”', lastFilter !== 'all' ? ' in this filter.' : '.') : h('p', {}, 'No drives in this filter.');
+      results.append(h('div', { class: 'none-found' }, what, Button({ label: 'Show all drives', size: 'sm', onClick: () => { search.value = ''; lastFilter = 'all'; for (const c of chips) c.setAttribute('aria-pressed', String(c === chips[0])); draw(); search.focus(); } })));
     } else {
       for (const g of groupByArea(found)) {
         results.append(h('h2', { class: 'sec-title' }, g.area || 'No area set', h('span', { class: 'count' }, String(g.drives.length))),
           h('ul', { class: 'drive-list' }, ...g.drives.map((d) => h('li', {}, row(d)))));
       }
     }
-    status.textContent = search.value.trim() ? `${plural(found.length, 'drive')} found` : '';
+    status.textContent = search.value.trim() || lastFilter !== 'all' ? `${plural(found.length, 'drive')} shown` : '';
   };
-  search.addEventListener('input', draw);
+  // Wait for a pause in typing, so a long list doesn't redraw on every letter.
+  let timer = 0;
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(draw, 120); });
   draw();
   return { title: 'Drives', node: root };
 }
@@ -80,6 +109,8 @@ function row(d) {
   const meta = [d.brand, d.model].filter(Boolean).join(' ') || 'Brand and model not set';
   const pills = h('span', { class: 'row-pills' });
   if (d.sample) pills.append(pill('Sample', 'accent'));
+  if (d.critical) pills.append(pill('Critical', 'accent'));
+  if (checkDue(d)?.due) pills.append(pill('Check due', 'warn'));
   if (d.service !== 'in-service') pills.append(pill(SERVICE[d.service], 'muted'));
   if (flag === 'alarm') pills.append(pill('Discontinued', 'alarm'));
   if (flag === 'warn') pills.append(pill('End of sale', 'warn'));

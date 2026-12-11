@@ -1,7 +1,7 @@
 // Every saved version of a drive's settings: when, who, why and what changed. Compare any two, or put
 // an older version back (which saves it as a new version, so the history is never rewritten).
-import { historySummary, diffParams, addRevision, LIMITS, cleanText } from '../core/model.js';
-import { h, icon, Button, Card, EmptyState, field, select, toast, ask, screenHead, section, fmtDateTime, plural } from './dom.js';
+import { historySummary, diffParams, addRevision, LIMITS, cleanText, VERSION_LABELS } from '../core/model.js';
+import { h, icon, pill, Button, Card, EmptyState, field, select, toast, ask, screenHead, section, fmtDateTime, plural } from './dom.js';
 
 const KIND = { changed: 'Changed', added: 'Added', removed: 'Removed', same: 'Same' };
 
@@ -12,7 +12,7 @@ export function historyView(app, d) {
     return { title: `History for ${d.tag}`, node: root };
   }
   const n = d.revisions.length;
-  const label = (i) => `Version ${i + 1} · ${fmtDateTime(d.revisions[i].at)}${i === n - 1 ? ' (current)' : ''}`;
+  const label = (i) => `Version ${i + 1}${d.revisions[i].label ? ' (' + VERSION_LABELS[d.revisions[i].label] + ')' : ''} · ${fmtDateTime(d.revisions[i].at)}${i === n - 1 ? ' (current)' : ''}`;
 
   if (n > 1) {
     const from = select(d.revisions.map((_, i) => [String(i), label(i)]), String(n - 2));
@@ -33,8 +33,14 @@ export function historyView(app, d) {
   }
 
   const items = historySummary(d).map(({ rev, index, first, changes }) => {
-    const rows = diffParams(first ? [] : d.revisions[index - 1].params, rev.params).filter((r) => r.kind !== 'same');
-    const body = h('div', { class: 'rev-body' }, rows.length ? diffTable(rows, `What changed in version ${index + 1}`) : h('p', { class: 'muted' }, 'No settings in this version.'));
+    // Each version's table is built when it's first opened, so a long history opens fast.
+    const body = h('div', { class: 'rev-body' });
+    const fill = () => {
+      if (body.dataset.filled) return;
+      body.dataset.filled = '1';
+      const rows = diffParams(first ? [] : d.revisions[index - 1].params, rev.params).filter((r) => r.kind !== 'same');
+      body.prepend(rows.length ? diffTable(rows, `What changed in version ${index + 1}`) : h('p', { class: 'muted' }, 'No settings in this version.'));
+    };
     if (index < n - 1) {
       const restore = Button({ label: 'Use these settings again', size: 'sm', icon: icon('history', 16) });
       restore.addEventListener('click', async () => {
@@ -47,13 +53,15 @@ export function historyView(app, d) {
       });
       body.append(restore);
     }
-    return h('li', {}, h('details', { class: 'rev', open: index === n - 1 ? true : null },
+    const det = h('details', { class: 'rev', open: index === n - 1 ? true : null },
       h('summary', {},
-        h('span', { class: 'rev-head' }, h('strong', {}, `Version ${index + 1}`), index === n - 1 ? h('span', { class: 'pill pill-ok' }, 'Current') : null),
+        h('span', { class: 'rev-head' }, h('strong', {}, `Version ${index + 1}`), index === n - 1 ? h('span', { class: 'pill pill-ok' }, 'Current') : null, rev.label ? pill(VERSION_LABELS[rev.label], 'accent') : null),
         h('span', { class: 'rev-when' }, fmtDateTime(rev.at), rev.by ? ` · ${rev.by}` : ''),
         rev.why ? h('span', { class: 'rev-why' }, rev.why) : null,
         h('span', { class: 'rev-count' }, first ? `First record · ${plural(rev.params.length, 'setting')}` : plural(changes, 'change'))),
-      body));
+      body);
+    if (det.open) fill(); else det.addEventListener('toggle', () => { if (det.open) fill(); });
+    return h('li', {}, det);
   });
   root.append(section('Versions', h('ol', { class: 'rev-list', reversed: true }, ...items)));
   return { title: `History for ${d.tag}`, node: root };

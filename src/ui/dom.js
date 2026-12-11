@@ -99,7 +99,7 @@ export function select(options, value, name) {
 /** Pill showing a state in words (never color alone). tone: ok | warn | alarm | muted | accent */
 export const pill = (text, tone = 'muted', ico) => h('span', { class: 'pill pill-' + tone }, ico ? icon(ico, 14) : null, text);
 
-/** Toasts: one at a time, announced politely. */
+/** Toasts: one at a time, announced politely. Longer messages stay up longer (about 3 to 9 seconds). */
 let toastTimer = 0;
 export function toast(msg, tone = 'ok') {
   const el = document.getElementById('toast');
@@ -108,7 +108,7 @@ export function toast(msg, tone = 'ok') {
   el.dataset.tone = tone;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  toastTimer = setTimeout(() => { el.hidden = true; }, Math.min(9000, Math.max(3200, msg.length * 70)));
 }
 
 /**
@@ -123,6 +123,7 @@ export function armedButton({ label, armedLabel, onConfirm, block = true }) {
     if (b.dataset.armed) { clearTimeout(timer); reset(); onConfirm(); return; }
     b.dataset.armed = 'true';
     b.lastChild.textContent = armedLabel;
+    toast(armedLabel + '. It resets in 4 seconds.', 'warn');
     timer = setTimeout(reset, 4000);
   });
   return b;

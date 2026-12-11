@@ -1,0 +1,335 @@
+// Version 1.2 screens: wiring and I/O, the fault log, checks, critical drives, version labels, finding a
+// setting, pasting a list, and the backup reminder. Driven like a person would, scanned with axe.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startApp, waitFor, settle } from './harness.js';
+
+const t = await startApp();
+const { $, $$, go, byText, type, axe, app, errors, downloads } = t;
+const clean = async (screen) => assert.deepEqual(await axe(), [], `axe violations on ${screen}`);
+const sheet = () => waitFor(() => document.querySelector(".sheet[role=dialog][data-shown='true']"));
+const closed = () => waitFor(() => !document.querySelector(".sheet[role=dialog][data-shown='true']"));
+const drive = (tag) => app.state.drives.find((d) => d.tag === tag);
+// A closed sheet stays in the page while it fades out, so look for buttons inside the open one only.
+const btn = (s, text) => [...s.querySelectorAll('button')].find((b) => b.textContent.trim().includes(text));
+
+test('sample drives show the new records', async () => {
+  byText('button', 'Load sample drives').click();
+  await waitFor(() => $$('.drive-row').length === 3);
+  assert.ok(byText('.drive-row', 'VFD-101').textContent.includes('Critical'));
+  await go('#/drive/' + drive('VFD-101').id);
+  assert.ok($$('.pill').some((p) => p.textContent === 'Critical'));
+  assert.match(byText('.sec', 'Wiring and I/O').textContent, /Run forward from the PLC/);
+  assert.match(byText('.sec', 'Fault log').textContent, /Keeps coming back: O-I 2 times/);
+  assert.match(byText('.sec', 'Checked against the drive').textContent, /all 8 settings matched/);
+  assert.ok($$('.saved-by .pill').some((p) => p.textContent === 'As left'), 'the current version shows its label');
+  await clean('drive page with records');
+});
+
+test('logging a fault: code or note required, then it shows first in the log', async () => {
+  byText('button', 'Log a fault').click();
+  const s = await sheet();
+  assert.equal(document.activeElement, s.querySelector('input:not([type=date])'), 'the code field has focus');
+  btn(s, 'Log fault').click();
+  await settle();
+  assert.match(s.querySelector('.form-error').textContent, /fault code or a note/);
+  await clean('fault sheet');
+  const [code] = s.querySelectorAll('input');
+  type(code, 'O-Vo');
+  type(s.querySelector('select'), 'stop');
+  type(s.querySelector('textarea'), 'Overvoltage on a fast stop');
+  btn(s, 'Log fault').click();
+  await closed();
+  await settle();
+  const d = drive('VFD-101');
+  assert.equal(d.faults[0].code, 'O-Vo');
+  assert.equal(d.faults[0].when, 'stop');
+  assert.equal(d.faults[0].by, '', 'no name saved yet');
+  assert.match($('.fault-list .fault-row').textContent, /O-Vo/);
+});
+
+test('editing a fault and deleting it with the two-tap button', async () => {
+  byText('.fault-row', 'O-Vo').click();
+  const s = await sheet();
+  type(s.querySelector('textarea'), 'Overvoltage on a fast stop. Decel raised to 20 s.');
+  btn(s, 'Save fault').click();
+  await closed(); await settle();
+  assert.match(drive('VFD-101').faults[0].note, /Decel raised/);
+  byText('.fault-row', 'O-Vo').click();
+  const s2 = await sheet();
+  const del = btn(s2, 'Delete this fault');
+  del.click(); await settle();
+  assert.match(del.textContent, /Tap again/);
+  del.click();
+  await closed(); await settle();
+  assert.ok(!drive('VFD-101').faults.some((f) => f.code === 'O-Vo'));
+});
+
+test('wiring and I/O: add a row, empty rows are not saved', async () => {
+  byText('button', 'Edit wiring and I/O').click();
+  const s = await sheet();
+  const before = s.querySelectorAll('.io-edit-row').length;
+  btn(s, 'Add a row').click();
+  await settle();
+  const rows = s.querySelectorAll('.io-edit-row');
+  assert.equal(rows.length, before + 1);
+  const last = rows[rows.length - 1];
+  assert.equal(document.activeElement, last.querySelector('input'));
+  const [point, func, note] = last.querySelectorAll('input');
+  type(last.querySelector('select'), 'switch');
+  type(point, 'SW1');
+  type(func, 'Sink / source');
+  type(note, 'Set to SRC');
+  btn(s, 'Add a row').click();
+  await settle();
+  await clean('wiring sheet');
+  btn(s, 'Save wiring and I/O').click();
+  await closed(); await settle();
+  const io = drive('VFD-101').io;
+  assert.equal(io.length, before + 1, 'the blank row was left out');
+  assert.deepEqual(io.at(-1).kind, 'switch');
+  assert.match(byText('.sec', 'Wiring and I/O').textContent, /Switch or jumper[\s\S]*SW1[\s\S]*Set to SRC/);
+});
+
+test('a drive with no wiring suggests common rows; only the ones filled in are saved', async () => {
+  await go('#/drive/' + drive('AHU-3 SF').id);
+  byText('button', 'Write down wiring and I/O').click();
+  let s = await sheet();
+  const hints = [...s.querySelectorAll('.io-edit-row')].map((r) => r.querySelectorAll('input')[1].placeholder);
+  assert.ok(hints.includes('Start / run input') && hints.includes('Node address'));
+  assert.ok([...s.querySelectorAll('.io-edit-row label')].some((l) => l.textContent === 'Parameter or port'), 'the comms row asks for a parameter, not a terminal');
+  btn(s, 'Save wiring and I/O').click();
+  await closed(); await settle();
+  assert.equal(drive('AHU-3 SF').io.length, 0, 'untouched suggestions are not saved');
+  byText('button', 'Write down wiring and I/O').click();
+  s = await sheet();
+  type(s.querySelector('.io-edit-row input'), 'DI1');
+  btn(s, 'Save wiring and I/O').click();
+  await closed(); await settle();
+  assert.deepEqual(drive('AHU-3 SF').io.map((r) => [r.point, r.func]), [['DI1', 'Start / run input']]);
+});
+
+test('a sheet with typed work asks before throwing it away', async () => {
+  byText('button', 'Log a fault').click();
+  const s = await sheet();
+  type(s.querySelector('textarea'), 'Half written');
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+  await settle();
+  assert.equal(s.dataset.shown, 'true', 'still open');
+  assert.match(s.querySelector('.sheet-discard').textContent, /Discard what you typed/);
+  btn(s, 'Keep editing').click();
+  assert.ok(!s.querySelector('.sheet-discard'));
+  s.querySelector('.sheet-head button').click();
+  btn(s, 'Discard').click();
+  await closed();
+  assert.ok(!drive('AHU-3 SF').faults.length, 'nothing saved');
+});
+
+test('checking against the drive: matches, a difference, and saving it as an As found version', async () => {
+  const d = drive('VFD-204');
+  await go('#/drive/' + d.id);
+  assert.match(byText('.sec', 'Checked against the drive').textContent, /Never checked/);
+  assert.equal(byText('.sec a', 'Check against the drive').getAttribute('href'), `#/drive/${d.id}/check`);
+  await go(`#/drive/${d.id}/check`);
+  const rows = $$('.crow');
+  const total = rows.length;
+  assert.equal($('form button[type=submit]').disabled, true);
+  byText('.crow button', 'Matches').click();
+  assert.equal(rows[0].dataset.state, 'match');
+  assert.equal(rows[0].querySelector('button').getAttribute('aria-pressed'), 'true');
+  type(rows[1].querySelector('input'), '99');
+  assert.equal(rows[1].dataset.state, 'diff');
+  assert.match(rows[1].querySelector('.crow-result').textContent, /Different: the drive shows 99/);
+  assert.match($('.change-count').textContent, /2 of \d+ checked, 1 different/);
+  await clean('check screen');
+  $('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  const s = await sheet();
+  assert.match(s.textContent, /new version/);
+  btn(s, 'Save as a new version').click();
+  await waitFor(() => location.hash === '#/drive/' + d.id);
+  await settle();
+  const after = drive('VFD-204');
+  assert.deepEqual([after.checks.at(-1).checked, after.checks.at(-1).different, after.checks.at(-1).skipped], [2, 1, total - 2]);
+  assert.equal(after.revisions.at(-1).label, 'as-found');
+  assert.equal(after.revisions.length, d.revisions.length + 1);
+  assert.match(byText('.sec', 'Checked against the drive').textContent, /1 setting didn.t match/);
+});
+
+test('the next check date is in the future, not today', async () => {
+  await go('#/drive/' + drive('VFD-101').id);
+  const text = byText('.sec', 'Checked against the drive').textContent;
+  assert.match(text, /Next check due by [A-Z][a-z]{2} \d{1,2}, \d{4}/);
+  assert.doesNotMatch(text, /due today/);
+});
+
+test('the editor finds a setting, shows only changes, uses a number keyboard, and labels the version', async () => {
+  const d = drive('VFD-101');
+  await go(`#/drive/${d.id}/settings`);
+  const rows = () => $$('.prow').filter((r) => !r.hidden);
+  const all = rows().length;
+  const hz = byText('.prow', 'Maximum Speed Limit').querySelector('input');
+  assert.equal(hz.getAttribute('inputmode'), 'decimal');
+  type($('#pfind'), 'ramp');
+  await settle();
+  assert.equal(rows().length, 2, 'Acceleration and Deceleration Ramp Time');
+  assert.match($('.pfilter [role=status]').textContent, /Showing 2 parameters of/);
+  type($('#pfind'), 'zzz');
+  assert.match($('.pfilter [role=status]').textContent, /Nothing matches/);
+  type($('#pfind'), '');
+  assert.equal(rows().length, all);
+  type(hz, '55.0');
+  $('#ponly').click();
+  await settle();
+  assert.equal(rows().length, 1, 'only the changed one');
+  $('#ponly').click();
+  const label = $$('form select').at(-1);
+  assert.ok([...label.options].some((o) => o.textContent === 'As left'));
+  type(label, 'after-tune');
+  await clean('editor with filters');
+  $('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await waitFor(() => location.hash === `#/drive/${d.id}`);
+  await settle();
+  assert.equal(drive('VFD-101').revisions.at(-1).label, 'after-tune');
+  await go(`#/drive/${d.id}/history`);
+  assert.ok($$('.rev-head .pill').some((p) => p.textContent === 'After tuning'));
+  assert.ok($$('.rev-body')[0].querySelector('table'), 'the open version is filled');
+  assert.equal($$('.rev-body')[1].childElementCount <= 1, true, 'closed versions wait until opened');
+  const second = $$('details.rev')[1];
+  second.open = true;
+  second.dispatchEvent(new window.Event('toggle'));
+  assert.ok($$('.rev-body')[1].querySelector('table, p'));
+});
+
+test('pasting a list fills values and adds new parameters', async () => {
+  const d = drive('VFD-204');
+  await go(`#/drive/${d.id}/settings`);
+  byText('button', 'Paste a list of settings').click();
+  const s = await sheet();
+  const box = s.querySelector('textarea');
+  const use = btn(s, 'Fill in these settings');
+  assert.equal(use.disabled, true);
+  type(box, 'P039, Accel Time 1, 8.0, s\nP100, Custom Setting, 42, %\nnot a setting');
+  assert.match(s.querySelector('[role=status]').textContent, /2 settings found, 1 line skipped/);
+  await clean('paste sheet');
+  use.click();
+  await closed(); await settle();
+  assert.equal(byText('.prow', 'P039').querySelector('input').value, '8.0');
+  assert.ok($$('.prow-custom').some((r) => r.querySelector('.prow-code-in').value === 'P100'));
+  assert.match($('.change-count').textContent, /2 changes/);
+  assert.match($('.paste-note').textContent, /1 value filled in, 1 new parameter added/, 'the result stays on screen');
+  $('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await waitFor(() => location.hash === `#/drive/${d.id}`);
+  await settle();
+  assert.ok(drive('VFD-204').revisions.at(-1).params.some((p) => p.code === 'P100' && p.value === '42'));
+});
+
+test('marking a drive critical from its details', async () => {
+  const d = drive('AHU-3 SF');
+  await go(`#/drive/${d.id}/edit`);
+  $('#f-critical').click();
+  $('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await waitFor(() => location.hash === `#/drive/${d.id}`);
+  await settle();
+  assert.equal(drive('AHU-3 SF').critical, true);
+  assert.equal(drive('AHU-3 SF').io.length, 1, 'details save keeps wiring');
+});
+
+test('More: theme can follow the phone; backups are dated and the reminder goes away', async () => {
+  // Sample drives don't need a backup; a real one does.
+  await app.putDrive({ ...drive('AHU-3 SF'), sample: false });
+  await go('#/');
+  assert.match($$('.notice').map((n) => n.textContent).join(' '), /haven.t downloaded a backup yet/, 'the drive list shows the reminder too');
+  await go('#/more');
+  const theme = $$('select').find((s) => [...s.options].some((o) => o.value === 'system'));
+  assert.equal(theme.value, 'system');
+  assert.match($$('.notice:not([hidden])').map((n) => n.textContent).join(' '), /haven.t downloaded a backup yet/);
+  assert.match(byText('.sec', 'Backups').textContent, /No backup downloaded on this phone yet/);
+  byText('button', 'Download backup').click();
+  await waitFor(() => downloads.length === 1);
+  await waitFor(() => app.state.settings.lastBackupAt > 0);
+  await settle();
+  assert.ok($$('.notice').every((n) => n.hidden || !/backup/.test(n.textContent)), 'reminder hidden after a backup');
+  assert.match(byText('.sec', 'Backups').textContent, /Last backup downloaded today/);
+  const file = JSON.parse(await downloads[0].text());
+  assert.ok(file.drives.some((x) => x.io.length && x.faults.length), 'wiring and faults are in the backup');
+  type(theme, 'light');
+  await settle();
+  assert.equal(document.documentElement.dataset.theme, 'light');
+  assert.equal(app.state.settings.lastBackupAt > 0, true, 'changing the theme keeps the backup date');
+  await clean('more');
+});
+
+test('the print sheet carries the wiring', async () => {
+  await go(`#/drive/${drive('VFD-101').id}/print`);
+  const io = $('.sp-io');
+  assert.ok(io);
+  assert.match(io.textContent, /T2 \(DI1\)[\s\S]*Run forward/);
+});
+
+test('copying settings from another drive warns when the motors differ', async () => {
+  const d = drive('AHU-3 SF');
+  await go(`#/drive/${d.id}/settings`);
+  byText('button', 'Copy from another drive').click();
+  const s = await sheet();
+  const picks = [...s.querySelectorAll('.pick-row')];
+  assert.ok(picks.length >= 2);
+  await clean('copy sheet');
+  byText('.pick-row', 'VFD-204').click();
+  await settle();
+  assert.match(s.querySelector('.notice').textContent, /VFD-204.s motor is 5 HP, 460 Volts[\s\S]*This one is 15 HP, 480 Volts/);
+  btn(s, 'Copy the settings anyway').click();
+  await closed(); await settle();
+  assert.match($('.paste-note').textContent, /From VFD-204: /);
+  $('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await waitFor(() => location.hash === `#/drive/${d.id}`);
+  await settle();
+  assert.equal(drive('AHU-3 SF').revisions.length, 1);
+});
+
+test('the drive list filters to drives that need a look, critical drives, and checks due', async () => {
+  await go('#/');
+  const chip = (name) => byText('.chip', name);
+  assert.equal(chip('All').getAttribute('aria-pressed'), 'true');
+  chip('Critical').click();
+  await settle();
+  assert.equal(chip('Critical').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual($$('.drive-row .row-tag').map((e) => e.textContent).sort(), ['AHU-3 SF', 'VFD-101']);
+  chip('Needs a look').click();
+  await settle();
+  assert.ok($$('.drive-row .row-tag').some((e) => e.textContent === 'VFD-101'), 'repeat O-I fault and discontinued model');
+  await clean('list with filters');
+  chip('All').click();
+  await settle();
+  assert.equal($$('.drive-row').length, 3);
+});
+
+test('sending one drive makes a file; copying gives the settings as text', async () => {
+  const d = drive('VFD-101');
+  await go('#/drive/' + d.id);
+  const before = downloads.length;
+  byText('button', 'Send this drive to another phone').click();
+  await waitFor(() => downloads.length === before + 1);
+  const file = JSON.parse(await downloads.at(-1).text());
+  assert.deepEqual(file.drives.map((x) => x.tag), ['VFD-101']);
+  assert.equal(file.version, 2);
+  let copied = '';
+  Object.defineProperty(window.navigator, 'clipboard', { value: { writeText: async (t) => { copied = t; } }, configurable: true });
+  byText('button', 'Copy settings as text').click();
+  await waitFor(() => copied);
+  assert.match(copied, /^VFD-101 · Invertek Optidrive E3 · Mill 2\n/);
+  assert.match(copied, /Maximum Speed Limit: 55\.0 Hz/);
+});
+
+test('a failed save leaves a banner up until a save works', async () => {
+  const real = app.store.save;
+  app.store.save = async () => false;
+  await app.putDrive({ ...drive('VFD-204'), notes: 'x' });
+  assert.match($('#banner').textContent, /couldn.t be saved/);
+  app.store.save = real;
+  await app.putDrive({ ...drive('VFD-204'), notes: 'y' });
+  assert.doesNotMatch($('#banner').textContent, /couldn.t be saved/);
+});
+
+test('no errors were logged', () => {
+  assert.deepEqual(errors, []);
+});

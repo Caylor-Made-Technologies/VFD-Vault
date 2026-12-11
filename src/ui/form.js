@@ -6,7 +6,7 @@ import { h, Button, field, input, select, toast, ask, screenHead, section } from
 
 export function formView(app, drive) {
   const editing = !!drive;
-  const d = drive || { tag: '', area: '', brand: '', model: '', catalog: '', serial: '', firmware: '', service: 'in-service', lifecycle: { status: 'unknown', successor: '', checkedOn: '' }, motor: {}, notes: '' };
+  const d = drive || { tag: '', area: '', brand: '', model: '', catalog: '', serial: '', firmware: '', service: 'in-service', critical: false, lifecycle: { status: 'unknown', successor: '', checkedOn: '' }, motor: {}, notes: '' };
   const f = {
     tag: input({ value: d.tag, max: LIMITS.tag, autocapitalize: 'characters' }),
     area: input({ value: d.area, max: LIMITS.area, list: 'areas' }),
@@ -20,7 +20,9 @@ export function formView(app, drive) {
     successor: input({ value: d.lifecycle.successor, max: LIMITS.successor }),
     checkedOn: input({ value: d.lifecycle.checkedOn, type: 'date' }),
     notes: h('textarea', { maxlength: LIMITS.notes, rows: '4' }),
+    critical: h('input', { type: 'checkbox', id: 'f-critical' }),
   };
+  f.critical.checked = !!d.critical;
   f.notes.value = d.notes || '';
   const motor = Object.fromEntries(MOTOR_FIELDS.map(([k]) => [k, input({ value: d.motor[k] || '', max: LIMITS.motor, inputmode: 'decimal' })]));
 
@@ -40,7 +42,9 @@ export function formView(app, drive) {
         field('Area or location', f.area, { wide: true }),
         field('Brand', f.brand), field('Model', f.model, { hint: 'For example PowerFlex 525' }),
         field('Catalog number', f.catalog), field('Serial', f.serial),
-        field('Firmware', f.firmware), field('Status', f.service))),
+        field('Firmware', f.firmware), field('Status', f.service)),
+      h('label', { class: 'check', for: 'f-critical' }, f.critical, h('span', {}, 'Critical drive: the line stops without it')),
+      h('p', { class: 'hint' }, 'Critical drives are flagged for a check against the record every 3 months instead of once a year.')),
     section('Motor nameplate', h('div', { class: 'grid grid-3' }, ...MOTOR_FIELDS.map(([k, label]) => field(label, motor[k])))),
     section('Lifecycle',
       h('p', { class: 'hint' }, 'From the maker’s product lifecycle page. Record the date you checked, because it changes.'),
@@ -55,7 +59,7 @@ export function formView(app, drive) {
 
   const values = () => ({
     tag: f.tag.value, area: f.area.value, brand: f.brand.value, model: f.model.value, catalog: f.catalog.value, serial: f.serial.value, firmware: f.firmware.value,
-    service: f.service.value, notes: f.notes.value,
+    service: f.service.value, notes: f.notes.value, critical: f.critical.checked,
     lifecycle: { status: f.lcStatus.value, successor: f.successor.value, checkedOn: f.checkedOn.value },
     motor: Object.fromEntries(Object.entries(motor).map(([k, el]) => [k, el.value])),
   });

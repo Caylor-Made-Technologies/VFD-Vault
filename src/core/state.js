@@ -2,10 +2,11 @@
 // upgraded forward here (never backward), and data from a newer version of the app is left untouched.
 import { cleanDrive, cleanText, LIMITS } from './model.js';
 
-export const SCHEMA = 1;
-export const THEMES = ['dark', 'light'];
+export const SCHEMA = 2;
+/** 'system' follows the phone's light or dark setting. */
+export const THEMES = ['system', 'dark', 'light'];
 
-export const emptyState = () => ({ schemaVersion: SCHEMA, drives: [], settings: { name: '', theme: 'dark' }, unreadable: [] });
+export const emptyState = () => ({ schemaVersion: SCHEMA, drives: [], settings: { name: '', theme: 'system', lastBackupAt: 0 }, unreadable: [] });
 
 /** How many unreadable records are kept aside (each exactly as it was found). */
 export const KEEP_UNREADABLE = 5000;
@@ -35,11 +36,18 @@ export function keepAside(list, items) {
 
 export function cleanSettings(s) {
   const o = s && typeof s === 'object' ? s : {};
-  return { name: cleanText(o.name, LIMITS.by), theme: THEMES.includes(o.theme) ? o.theme : 'dark' };
+  const t = Number.isFinite(o.lastBackupAt) && o.lastBackupAt > 946684800000 && o.lastBackupAt < 4102444800000 ? Math.round(o.lastBackupAt) : 0;
+  return { name: cleanText(o.name, LIMITS.by), theme: THEMES.includes(o.theme) ? o.theme : 'system', lastBackupAt: t };
 }
 
-// Forward-only upgrades: MIGRATIONS[n] turns schema n into n + 1. None yet (1 is the first release).
-const MIGRATIONS = {};
+// Forward-only upgrades: MIGRATIONS[n] turns schema n into n + 1. A migration keeps the drives list the
+// same length and order, so a drive that still can't be read is kept aside as it was originally found.
+// 1 -> 2 (app 1.2.0): drives gain wiring/I-O rows, a fault log, checks against the drive and a critical
+// flag; versions gain a label. All start empty, so nothing saved before changes meaning. The saved theme
+// is kept; new installs follow the phone's light or dark setting.
+const MIGRATIONS = {
+  1: (data) => ({ ...data, schemaVersion: 2, drives: data.drives.map((d) => (d && typeof d === 'object' && !Array.isArray(d) ? { io: [], faults: [], checks: [], critical: false, ...d } : d)) }),
+};
 
 /**
  * Turns whatever was saved into a usable state.
@@ -53,13 +61,16 @@ export function loadState(raw, now = Date.now()) {
   if (typeof raw !== 'object' || Array.isArray(raw)) return { state: { ...emptyState(), unreadable: keepAside([], [raw]) }, dropped: 1 };
   let v = Number.isInteger(raw.schemaVersion) && raw.schemaVersion > 0 ? raw.schemaVersion : 1;
   if (v > SCHEMA) return { state: emptyState(), tooNew: true, dropped: 0 };
-  let data = raw;
+  const asList = (x) => (Array.isArray(x) ? x : x == null ? [] : [x]);
+  const found = asList(raw.drives);
+  let data = { ...raw, drives: found };
   while (v < SCHEMA) { data = MIGRATIONS[v](data); v++; }
   const drives = [], seen = new Set(), bad = [];
-  const list = Array.isArray(data.drives) ? data.drives : data.drives == null ? [] : [data.drives];
-  for (const d of list) {
+  const list = asList(data.drives);
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
     const c = drives.length < LIMITS.drives ? cleanDrive(d, now) : null;
-    if (!c || seen.has(c.id)) { bad.push(d); continue; }
+    if (!c || seen.has(c.id)) { bad.push(i < found.length ? found[i] : d); continue; }
     seen.add(c.id);
     drives.push(c);
   }

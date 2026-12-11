@@ -25,7 +25,7 @@ test('an edit saves the damaged record along with everything else', async () => 
 
 test('More explains it, the backup includes it, and the screen passes axe', async () => {
   await t.go('#/more');
-  assert.match(t.$('#view .notice').textContent, /1 saved record couldn.t be read/);
+  assert.match(t.$$('#view .notice:not([hidden])').map((n) => n.textContent).join(' '), /1 saved record couldn.t be read/);
   t.byText('button', 'Download backup').click();
   await waitFor(() => t.downloads.length === 1);
   const file = JSON.parse(await t.downloads[0].text());

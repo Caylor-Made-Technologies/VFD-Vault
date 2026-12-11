@@ -1,4 +1,4 @@
-// caylor-ui 1.0.0 — decide whether to load 3D at all. No three.js import: safe in the main bundle.
+// caylor-ui 1.1.0 — decide whether to load 3D at all. No three.js import: safe in the main bundle.
 // Pattern from controls-academy/src/three/support.ts and critical-facilities-sim/src/ui/three/Scene3D.tsx.
 
 /** @typedef {{ webgl: boolean, renderer: string, cores: number, memoryGB: number, dpr: number, reducedMotion: boolean }} DeviceProbe */

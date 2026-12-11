@@ -1,4 +1,4 @@
-// caylor-ui 1.0.0 — the one way an app opens a 3D canvas (bundle it into the lazy 3D chunk only).
+// caylor-ui 1.1.0 — the one way an app opens a 3D canvas (bundle it into the lazy 3D chunk only).
 // House rules from critical-facilities-sim/src/ui/three/core.ts and controls-academy/src/three/Stage.tsx:
 //   ACES tone mapping + sRGB, DPR capped at 2, procedural room reflections (no downloads),
 //   render on demand (a frame only when something changed or an animation is running),

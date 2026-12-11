@@ -9,13 +9,18 @@ import { makeBackup, parseBackup } from '../../src/core/backup.js';
 const v100 = JSON.parse(readFileSync(new URL('../fixtures/v1.0.0-saved-state.json', import.meta.url), 'utf8'));
 const roundTrip = (state) => JSON.parse(JSON.stringify(state)); // what a save and reload does
 
+// Fields added by later versions, each starting empty. Everything 1.0.0 saved must come back unchanged.
+const ADDED_DRIVE = { critical: false, io: [], faults: [], checks: [] };
+const ADDED_REVISION = { label: '' };
+const asUpgraded = (d) => ({ ...d, ...ADDED_DRIVE, revisions: d.revisions.map((r) => ({ ...r, ...ADDED_REVISION })) });
+
 test('data saved by version 1.0.0 opens exactly as it was saved', () => {
   assert.equal(v100.schemaVersion, 1);
   const r = loadState(v100);
   assert.equal(r.dropped, 0);
   assert.ok(!r.tooNew);
-  assert.deepEqual(r.state.drives, v100.drives, 'every drive, revision and setting unchanged');
-  assert.deepEqual(r.state.settings, v100.settings);
+  assert.deepEqual(r.state.drives, v100.drives.map(asUpgraded), 'every drive, revision and setting unchanged; new fields start empty');
+  assert.deepEqual(r.state.settings, { ...v100.settings, lastBackupAt: 0 }, 'the chosen theme is kept');
   assert.deepEqual(r.state.unreadable, []);
   assert.equal(r.state.schemaVersion, SCHEMA);
 });

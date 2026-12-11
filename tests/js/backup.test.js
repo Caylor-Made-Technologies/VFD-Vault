@@ -64,13 +64,13 @@ test('mergeDrives adds new drives, combines histories, newer details win', () =>
   assert.equal(again.unchanged, 2);
 });
 
-test('loadState upgrades nothing yet, refuses newer data, drops unreadable drives', () => {
+test('loadState refuses newer data, drops unreadable drives, and defaults an unknown theme to the phone\'s', () => {
   assert.deepEqual(loadState(null).state, emptyState());
   const s1 = sample();
   const r = loadState({ schemaVersion: SCHEMA, drives: [s1, { id: 'x' }, s1], settings: { name: 'Jo', theme: 'neon' } });
   assert.equal(r.state.drives.length, 1);
   assert.equal(r.dropped, 2, 'one broken, one duplicate id');
-  assert.deepEqual(r.state.settings, { name: 'Jo', theme: 'dark' });
+  assert.deepEqual(r.state.settings, { name: 'Jo', theme: 'system', lastBackupAt: 0 });
   assert.equal(loadState({ schemaVersion: SCHEMA + 1, drives: [] }).tooNew, true);
 });
 
@@ -91,6 +91,26 @@ test('drivesToCSV writes one row per setting and a row for drives with none', ()
   const lines = csv.replace(/^\uFEFF/, '').trim().split('\r\n');
   assert.equal(lines[0], HEADER.join(','));
   assert.equal(lines.length, 3);
-  assert.match(lines[1], /^VFD-1,Mill,.*,P041,Accel,10,s,STAMP,J,$/);
+  assert.match(lines[1], /^VFD-1,Mill,.*,P041,Accel,10,s,STAMP,J,,,$/);
   assert.match(lines[2], /^'=bad,/);
+});
+
+test('a restore keeps faults and checks from both copies; wiring and the critical flag follow the newer copy', async () => {
+  const { putFault, addCheck, setIo, uid } = await import('../../src/core/model.js');
+  const a = sample();
+  const phone = addCheck(putFault(a, { id: uid(), code: 'F005', on: '2026-11-01' }, T0 + 100), { checked: 2 }, T0 + 150);
+  const file = setIo(putFault({ ...a, critical: true }, { id: uid(), code: 'OC1', on: '2026-11-02' }, T0 + 300), [{ id: uid(), point: 'DI1', func: 'Run' }], T0 + 400);
+  const m = mergeDrives([phone], [file]);
+  const d = m.drives[0];
+  assert.deepEqual(d.faults.map((f) => f.code).sort(), ['F005', 'OC1']);
+  assert.equal(d.checks.length, 1);
+  assert.equal(d.critical, true);
+  assert.equal(d.io[0].point, 'DI1');
+  assert.equal(mergeDrives(m.drives, [file]).unchanged, 1, 'restoring the same file again changes nothing');
+});
+
+test('backups say they are format 2, so an older app refuses them instead of dropping records', () => {
+  const b = makeBackup({ drives: [sample()] });
+  assert.equal(b.version, 2);
+  assert.equal(parseBackup(JSON.stringify({ ...b, version: 1 })).ok, true, 'older backups still restore');
 });

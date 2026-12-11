@@ -1,4 +1,4 @@
-// caylor-ui 1.0.0 — the same six components as DOM helpers, for apps without a build step.
+// caylor-ui 1.1.0 — the same six components as DOM helpers, for apps without a build step.
 // Same classes as react/, styled by base.css. Text is always set with textContent (never innerHTML).
 
 /** Small element builder: h('div', { class: 'x', onclick }, child, 'text'). */
@@ -75,7 +75,11 @@ const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-
  * Bottom sheet on phones, dialog on wide screens. Returns { el, body, close }. Esc and backdrop close it;
  * focus is trapped inside and given back to whatever opened it.
  */
-export function Sheet({ title, onClose } = {}) {
+/**
+ * A bottom sheet. isDirty: optional () => boolean. While it returns true, Esc, the backdrop and the X
+ * ask "Discard what you typed?" inside the sheet instead of closing. close(true) always closes.
+ */
+export function Sheet({ title, onClose, isDirty } = {}) {
   const prev = document.activeElement;
   const id = 'sheet-' + Math.random().toString(36).slice(2, 8);
   const backdrop = h('div', { class: 'sheet-backdrop', 'data-shown': 'false' });
@@ -96,8 +100,20 @@ export function Sheet({ title, onClose } = {}) {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
   };
-  function close() {
+  let asking = null;
+  function confirmDiscard() {
+    if (asking) { asking.querySelector('button').focus(); return; }
+    const keep = Button({ label: 'Keep editing', variant: 'primary' });
+    const drop = Button({ label: 'Discard', variant: 'danger' });
+    asking = h('div', { class: 'sheet-discard', role: 'alert' }, h('p', {}, 'Discard what you typed?'), h('div', { class: 'sheet-discard-actions' }, keep, drop));
+    keep.addEventListener('click', () => { asking.remove(); asking = null; });
+    drop.addEventListener('click', () => close(true));
+    body.prepend(asking);
+    keep.focus();
+  }
+  function close(force) {
     if (!open) return;
+    if (force !== true && isDirty && isDirty()) { confirmDiscard(); return; }
     open = false;
     document.removeEventListener('keydown', onKey);
     el.dataset.shown = backdrop.dataset.shown = 'false';
@@ -105,8 +121,8 @@ export function Sheet({ title, onClose } = {}) {
     if (prev && prev.focus) prev.focus();
     if (onClose) onClose();
   }
-  closeBtn.addEventListener('click', close);
-  backdrop.addEventListener('click', close);
+  closeBtn.addEventListener('click', () => close());
+  backdrop.addEventListener('click', () => close());
   document.addEventListener('keydown', onKey);
   document.body.append(backdrop, el);
   requestAnimationFrame(() => requestAnimationFrame(() => {

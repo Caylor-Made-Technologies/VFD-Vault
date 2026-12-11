@@ -2,14 +2,14 @@
 // Online, it fetches fresh copies (so updates arrive) but gives up after a few seconds on a weak
 // signal and uses the cached copy. The 3D view (3d/drive-scene.js) is cached the first time it loads.
 // Keep VERSION in step with src/version.js (a test checks), and FILES in step with the app's files.
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const CACHE = 'vfd-vault-' + VERSION;
 const FILES = [
   './', 'index.html', 'app.css', 'ui/caylor-ui.css', 'manifest.webmanifest', 'favicon.ico',
   'src/app.js', 'src/version.js', 'src/store.js',
   'src/core/backup.js', 'src/core/csv.js', 'src/core/model.js', 'src/core/state.js', 'src/core/templates.js',
   'src/ui/art.js', 'src/ui/dom.js', 'src/ui/drive.js', 'src/ui/editor.js', 'src/ui/form.js', 'src/ui/hero.js',
-  'src/ui/history.js', 'src/ui/list.js', 'src/ui/more.js', 'src/ui/pages.js', 'src/ui/print.js', 'src/ui/samples.js',
+  'src/ui/history.js', 'src/ui/list.js', 'src/ui/more.js', 'src/ui/records.js', 'src/ui/check.js', 'src/ui/backupfile.js', 'src/ui/reminders.js', 'src/ui/pages.js', 'src/ui/print.js', 'src/ui/samples.js',
   'caylor-ui/vanilla/ui.js', 'caylor-ui/three/support.js', 'vendor/qrcode.mjs',
   'assets/mark.svg', 'assets/mark-print.svg',
   'icons/favicon-32.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',

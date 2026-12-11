@@ -1,11 +1,12 @@
 // More: your name, theme, backups, spreadsheet export, removing samples, deleting everything, and the
 // policies and business details.
-import { makeBackup, parseBackup, mergeDrives } from '../core/backup.js';
+import { parseBackup, mergeDrives } from '../core/backup.js';
 import { drivesToCSV } from '../core/csv.js';
 import { cleanSettings, keepAside } from '../core/state.js';
 import { LIMITS } from '../core/model.js';
-import { blobToDataUrl, dataUrlToBlob } from '../store.js';
-import { h, icon, Button, Card, field, input, select, toast, ask, download, screenHead, section, plural } from './dom.js';
+import { dataUrlToBlob } from '../store.js';
+import { backupBlob, backupReminder } from './backupfile.js';
+import { h, icon, Button, Card, field, input, select, toast, ask, download, screenHead, section, plural, agoPhrase, fmtDateTime } from './dom.js';
 import { BUSINESS } from './pages.js';
 import { VERSION } from '../version.js';
 
@@ -19,9 +20,9 @@ export function moreView(app) {
 
   // you
   const name = input({ value: s.name, max: LIMITS.by, autocomplete: 'name' });
-  const theme = select([['dark', 'Dark'], ['light', 'Light']], s.theme);
+  const theme = select([['system', 'Match this phone'], ['dark', 'Dark'], ['light', 'Light']], s.theme);
   const saveSettings = async () => {
-    const next = cleanSettings({ name: name.value, theme: theme.value });
+    const next = cleanSettings({ ...app.state.settings, name: name.value, theme: theme.value });
     if (next.name === app.state.settings.name && next.theme === app.state.settings.theme) return;
     if (await app.commit({ ...app.state, settings: next })) toast('Saved');
   };
@@ -37,15 +38,13 @@ export function moreView(app) {
   backupBtn.addEventListener('click', async () => {
     backupBtn.disabled = true;
     try {
-      const ids = new Set(app.state.drives.flatMap((d) => d.photos));
-      const photos = [];
-      let missed = 0;
-      for (const id of ids) {
-        // One unreadable photo shouldn't cost the whole backup: skip it and say so.
-        try { const b = await app.store.getPhoto(id); if (b) photos.push({ id, dataUrl: await blobToDataUrl(b) }); else missed++; } catch { missed++; }
+      const { blob, missed } = await backupBlob(app);
+      download(`vfd-vault-backup-${stamp()}.json`, blob);
+      // Remember when, for the reminder. A failed save here only means the reminder may show early.
+      if (await app.commit({ ...app.state, settings: { ...app.state.settings, lastBackupAt: Date.now() } })) {
+        lastLine.textContent = lastBackupText();
+        reminder.hidden = true;
       }
-      const data = makeBackup(app.state, photos);
-      download(`vfd-vault-backup-${stamp()}.json`, new Blob([JSON.stringify(data)], { type: 'application/json' }));
       toast(`Backup of ${plural(app.state.drives.length, 'drive')} downloaded${missed ? `. ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : ''}`, missed ? 'warn' : 'ok');
     } catch { toast("The backup couldn't be made. Try again.", 'alarm'); }
     finally { backupBtn.disabled = !hasData(app); }
@@ -84,9 +83,14 @@ export function moreView(app) {
     toast('Spreadsheet downloaded');
   } });
   csvBtn.disabled = !drives.length;
+  const lastBackupText = () => (app.state.settings.lastBackupAt ? `Last backup downloaded ${agoPhrase(app.state.settings.lastBackupAt)} (${fmtDateTime(app.state.settings.lastBackupAt)}).` : 'No backup downloaded on this phone yet.');
+  const lastLine = h('p', { class: 'hint', role: 'status' }, lastBackupText());
+  const remind = backupReminder(app);
+  const reminder = h('div', { class: 'notice notice-warn', hidden: !remind }, icon('alert', 18), h('span', {}, remind || ''));
   root.append(section('Backups', Card({}, h('div', { class: 'stack-tight' },
+    reminder,
     h('p', {}, 'Drives are saved only on this phone. Clearing the browser’s data or losing the phone loses them, so download a backup now and then and keep it somewhere safe (email it to yourself, or a shared drive at work).'),
-    backupBtn, restoreBtn, restoreIn, csvBtn,
+    backupBtn, lastLine, restoreBtn, restoreIn, csvBtn,
     h('p', { class: 'hint' }, 'Restoring adds what’s missing and combines histories. It never deletes anything. Only restore files you made yourself.')))));
 
   // housekeeping

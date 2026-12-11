@@ -13,6 +13,7 @@ const app = {
   state: emptyState(),
   store,
   readOnly: false, // true when the saved data came from a newer app version: never save over it
+  saveFailed: false, // the last save didn't reach storage
   /** Replace one drive (or add it) and save. */
   async putDrive(drive) {
     const i = app.state.drives.findIndex((d) => d.id === drive.id);
@@ -30,8 +31,11 @@ const app = {
     const prev = app.state;
     app.state = next;
     const ok = await store.save(next);
+    // A failed save stays on screen as a banner until a later save works, so it can't be missed.
+    const wasFailed = app.saveFailed;
+    app.saveFailed = !ok;
     if (!ok) { banner(); toast("Couldn't save on this phone. Your change is only on screen until you reload.", 'alarm'); }
-    else if (store.mode !== 'idb') banner();
+    else if (store.mode !== 'idb' || wasFailed) banner();
     if (ok && !prev.drives.length && next.drives.length) askToPersist();
     applyTheme();
     return ok;
@@ -45,8 +49,11 @@ const app = {
   reload() { location.reload(); },
 };
 
+const darkQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+darkQuery?.addEventListener?.('change', () => applyTheme());
 function applyTheme() {
-  const t = app.state.settings.theme;
+  const pick = app.state.settings.theme;
+  const t = pick === 'system' ? (darkQuery && !darkQuery.matches ? 'light' : 'dark') : pick;
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f4f6fa' : '#0b0f14');
 }
@@ -55,6 +62,7 @@ function banner() {
   const el = document.getElementById('banner');
   el.replaceChildren();
   const say = (text) => el.append(h('div', { class: 'banner', role: 'alert' }, icon('alert', 18), h('span', {}, text)));
+  if (app.saveFailed && !app.readOnly) say("Your last change couldn't be saved on this phone, so it's only on screen. Free up space or leave private browsing, then try again. Download a backup from More if you can.");
   if (app.readOnly) say('This phone has VFD Vault data from a newer version of the app. Reload or update the app before making changes; nothing will be saved until then.');
   else if (store.mode === 'local') say("This browser blocked the app's main storage, so drives are kept in simpler storage and photos only until you close the app. Install the app or leave private browsing for full storage.");
   else if (store.mode === 'memory') say("This browser isn't letting VFD Vault save. Changes last only until you close the app. Turn off private browsing, or download a backup before you leave.");
@@ -67,6 +75,7 @@ const ROUTES = [
   [/^#\/drive\/([a-z0-9]+)$/, (id) => withDrive(id, (d) => import('./ui/drive.js').then((m) => m.driveView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/edit$/, (id) => withDrive(id, (d) => import('./ui/form.js').then((m) => m.formView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/settings$/, (id) => withDrive(id, (d) => import('./ui/editor.js').then((m) => m.editorView(app, d))), 'drives'],
+  [/^#\/drive\/([a-z0-9]+)\/check$/, (id) => withDrive(id, (d) => import('./ui/check.js').then((m) => m.checkView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/history$/, (id) => withDrive(id, (d) => import('./ui/history.js').then((m) => m.historyView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/print$/, (id) => withDrive(id, (d) => import('./ui/print.js').then((m) => m.printView(app, [d]))), 'drives'],
   [/^#\/print$/, () => import('./ui/print.js').then((m) => m.printView(app, null)), 'drives'],

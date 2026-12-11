@@ -1,7 +1,8 @@
 // One drive: the picture, its current settings, details, motor nameplate, lifecycle, photos, notes.
-import { currentRevision, SERVICE, LIFECYCLE, MOTOR_FIELDS, LIMITS, lifecycleFlag, uid } from '../core/model.js';
+import { currentRevision, SERVICE, LIFECYCLE, MOTOR_FIELDS, LIMITS, VERSION_LABELS, lifecycleFlag, checkDue, uid } from '../core/model.js';
+import { ioBlock, faultBlock, checkBlock, logFaultButton } from './records.js';
 import { shrinkPhoto } from '../store.js';
-import { h, icon, pill, Button, Card, EmptyState, Sheet, fmtDateTime, fmtDay, agoPhrase, plural, toast, armedButton, screenHead, section } from './dom.js';
+import { h, icon, pill, Button, Card, EmptyState, Sheet, fmtDateTime, fmtDay, agoPhrase, plural, toast, armedButton, screenHead, section, download } from './dom.js';
 import { driveHero } from './hero.js';
 
 let urls = [];
@@ -17,6 +18,8 @@ export function driveView(app, d) {
 
   const pills = h('div', { class: 'pills' });
   if (d.sample) pills.append(pill('Sample drive', 'accent'));
+  if (d.critical) pills.append(pill('Critical', 'accent'));
+  if (checkDue(d)?.due) pills.append(pill('Check due', 'warn'));
   pills.append(pill(SERVICE[d.service], d.service === 'in-service' ? 'ok' : 'muted'));
   const lcTone = { alarm: 'alarm', warn: 'warn', stale: 'warn' }[flag] || (d.lifecycle.status === 'active' ? 'ok' : 'muted');
   pills.append(pill('Lifecycle: ' + LIFECYCLE[d.lifecycle.status], lcTone));
@@ -29,7 +32,10 @@ export function driveView(app, d) {
     h('div', { class: 'actions-row' },
       Button({ label: 'History', href: `#/drive/${d.id}/history`, icon: icon('history', 18) }),
       Button({ label: 'Print sheet', href: `#/drive/${d.id}/print`, icon: icon('print', 18) }),
-      Button({ label: 'Edit details', href: `#/drive/${d.id}/edit`, icon: icon('edit', 18) }))));
+      Button({ label: 'Edit details', href: `#/drive/${d.id}/edit`, icon: icon('edit', 18) })),
+    h('div', { class: 'actions-row actions-row-2' },
+      logFaultButton(app, d),
+      rev ? Button({ label: 'Check against drive', href: `#/drive/${d.id}/check`, icon: icon('check', 18) }) : null)));
 
   // current settings
   if (rev && rev.params.length) {
@@ -37,7 +43,7 @@ export function driveView(app, d) {
       h('caption', { class: 'sr-only' }, `Current settings for ${d.tag}`),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Parameter'), h('th', { scope: 'col' }, 'Name'), h('th', { scope: 'col', class: 'num' }, 'Value'))),
       h('tbody', {}, ...rev.params.map((p) => h('tr', {}, h('td', { class: 'code' }, p.code || '—'), h('td', {}, p.name), h('td', { class: 'num' }, h('strong', {}, p.value), p.unit ? h('span', { class: 'unit' }, ' ' + p.unit) : null)))));
-    const savedLine = h('p', { class: 'saved-by' }, `Saved ${agoPhrase(rev.at)}${rev.by ? ' by ' + rev.by : ''}`, h('span', { class: 'muted' }, ` (${fmtDateTime(rev.at)})`));
+    const savedLine = h('p', { class: 'saved-by' }, `Saved ${agoPhrase(rev.at)}${rev.by ? ' by ' + rev.by : ''}`, h('span', { class: 'muted' }, ` (${fmtDateTime(rev.at)})`), rev.label ? pill(VERSION_LABELS[rev.label], 'accent') : null);
     root.append(section('Current settings', Card({}, h('div', { class: 'table-wrap' }, table), savedLine, rev.why ? h('p', { class: 'why' }, '“', rev.why, '”') : null,
       d.revisions.length > 1 ? h('a', { class: 'link', href: `#/drive/${d.id}/history` }, `${plural(d.revisions.length - 1, 'earlier version')}: see what changed`) : null)));
   } else {
@@ -55,6 +61,10 @@ export function driveView(app, d) {
   root.append(section('Drive', details.childNodes.length ? Card({}, details) : Card({}, h('p', { class: 'muted' }, 'No details yet. '), h('a', { class: 'link', href: `#/drive/${d.id}/edit` }, 'Add details'))));
   root.append(section('Motor nameplate', motor.childNodes.length ? Card({}, motor) : Card({}, h('p', { class: 'muted' }, 'Not filled in. '), h('a', { class: 'link', href: `#/drive/${d.id}/edit` }, 'Add the nameplate'))));
 
+  root.append(section('Fault log', faultBlock(app, d)));
+  root.append(section('Checked against the drive', checkBlock(app, d)));
+  root.append(section('Wiring and I/O', ioBlock(app, d)));
+
   const lc = d.lifecycle;
   const lcCard = Card({ tone: flag === 'alarm' ? 'alarm' : flag ? 'warn' : undefined },
     dl([['Status', LIFECYCLE[lc.status]], ['Replacement', lc.successor], ['Checked', lc.checkedOn ? fmtDay(lc.checkedOn) : 'Not recorded']]),
@@ -66,6 +76,8 @@ export function driveView(app, d) {
 
   root.append(section('Photos', photoBlock(app, d)));
   if (d.notes) root.append(section('Notes', Card({}, h('p', { class: 'notes' }, d.notes))));
+
+  root.append(section('Share', shareBlock(app, d)));
 
   root.append(h('div', { class: 'danger-zone' }, armedButton({
     label: 'Delete this drive', armedLabel: 'Tap again to delete ' + d.tag + ' and its history',
@@ -130,4 +142,42 @@ function openPhoto(app, d, id, url) {
       }
     },
   }));
+}
+
+/** The drive's settings as plain text, for a text message or an email. */
+export function settingsText(d) {
+  const rev = currentRevision(d);
+  const head = [d.tag, [d.brand, d.model].filter(Boolean).join(' '), d.area].filter(Boolean).join(' · ');
+  if (!rev) return `${head}\nNo settings saved yet.`;
+  const saved = `Settings saved ${fmtDateTime(rev.at)}${rev.by ? ' by ' + rev.by : ''}${rev.label ? ' (' + VERSION_LABELS[rev.label] + ')' : ''}`;
+  return [head, saved, '', ...rev.params.map((p) => `${[p.code, p.name].filter(Boolean).join(' ')}: ${p.value}${p.unit ? ' ' + p.unit : ''}`)].join('\n');
+}
+
+function shareBlock(app, d) {
+  const file = Button({ label: 'Send this drive to another phone', icon: icon('upload', 18), block: true });
+  file.addEventListener('click', async () => {
+    file.disabled = true;
+    try {
+      const { backupBlob } = await import('./backupfile.js');
+      const { blob, missed } = await backupBlob(app, [d]);
+      const name = `vfd-vault-${d.tag.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'drive'}-${new Date().toISOString().slice(0, 10)}.json`;
+      const f = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+      const note = missed ? ` ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : '';
+      if (f && navigator.canShare?.({ files: [f] })) {
+        try { await navigator.share({ files: [f], title: `${d.tag} from VFD Vault` }); toast('Shared.' + note, missed ? 'warn' : 'ok'); }
+        catch (e) { if (e?.name !== 'AbortError') { download(name, blob); toast('Saved as a file instead.' + note, 'warn'); } }
+      } else {
+        download(name, blob);
+        toast(`File downloaded. On the other phone, open More, then Restore from a backup.${note}`, missed ? 'warn' : 'ok');
+      }
+    } catch { toast("The file couldn't be made. Try again.", 'alarm'); }
+    finally { file.disabled = false; }
+  });
+  const copy = Button({ label: 'Copy settings as text', icon: icon('table', 18), block: true, onClick: async () => {
+    try { await navigator.clipboard.writeText(settingsText(d)); toast('Settings copied. Paste them into a text or an email.'); }
+    catch { toast('This browser didn\u2019t allow copying. Use Print sheet instead.', 'warn'); }
+  } });
+  return h('div', { class: 'stack-tight' },
+    h('p', { class: 'hint' }, 'The file holds this drive with all its versions, wiring, faults and photos. The other phone adds it with Restore from a backup, and nothing there is deleted.'),
+    file, currentRevision(d) ? copy : null);
 }

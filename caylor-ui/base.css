@@ -1,4 +1,4 @@
-/* caylor-ui 1.0.0 — base styles and the six components (Button, Card, Sheet, EmptyState, ErrorState,
+/* caylor-ui 1.1.0 — base styles and the six components (Button, Card, Sheet, EmptyState, ErrorState,
    Skeleton). Tokens only. Shared by the React components (react/) and the DOM helpers (vanilla/). */
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -63,6 +63,10 @@ input, select, textarea { font-size: max(16px, 1rem); } /* no iOS zoom on focus 
 .sheet-grab { width: var(--space-10); height: var(--space-1); border-radius: var(--radius-pill); background: var(--border-strong); margin: var(--space-1) auto var(--space-3); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }
 .sheet-title { font-size: var(--text-lg); }
+.sheet-discard { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-3); border: 1px solid var(--warn, var(--border-strong)); border-radius: var(--radius-md); background: var(--surface-raised); }
+.sheet-discard p { margin: 0; font-weight: 600; color: var(--text-heading); }
+.sheet-discard-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.sheet-discard-actions .btn { flex: 1 1 8rem; }
 @media (min-width: 768px) {
   .sheet { left: 50%; right: auto; bottom: auto; top: 50%; width: min(560px, 92vw); border-radius: var(--radius-lg); border: 1px solid var(--border-strong);
     padding: var(--space-5); transform: translate(-50%, -46%); opacity: 0; transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur); }
