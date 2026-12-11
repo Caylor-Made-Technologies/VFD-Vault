@@ -212,3 +212,32 @@ test('batch 2 review fixes: the paste parser', () => {
   const r = parseParamList(many);
   assert.deepEqual([r.rows.length, r.skipped], [LIMITS.params, 7], 'lines past the limit are counted, not dropped silently');
 });
+
+test('third review fixes: wiring and details merge on their own edit times; units and thousands', async () => {
+  const { mergeDrives } = await import('../../src/core/backup.js');
+  const base = setIo(withSettings(newDrive({ tag: 'W' }, T0), T0), [{ id: uid(), kind: 'terminal', point: 'DI1', func: 'Start' }], T0 + DAY);
+  // Phone A changes the wiring; phone B only logs a fault later. Restoring B on A keeps A's wiring.
+  const a = setIo(base, [{ id: uid(), kind: 'terminal', point: 'DI1', func: 'Start (changed on A)' }], T0 + 10 * DAY);
+  const b = putFault(base, { id: uid(), code: 'F1' }, T0 + 20 * DAY);
+  const m = mergeDrives([a], [b]).drives[0];
+  assert.equal(m.io[0].func, 'Start (changed on A)');
+  assert.equal(m.faults.length, 1);
+  // Details edited on B win over the older details on A, and A's wiring still stays.
+  const b2 = updateDetails(b, { notes: 'from B' }, T0 + 21 * DAY);
+  const m2 = mergeDrives([a], [b2]).drives[0];
+  assert.deepEqual([m2.notes, m2.io[0].func], ['from B', 'Start (changed on A)']);
+  // Units on record count; "1,000" is never read as 1.
+  assert.equal(sameValue('10 min', '10', 's'), false);
+  assert.equal(sameValue('10', '10', 's'), true);
+  assert.equal(sameValue('10 s', '10', 's'), true);
+  assert.equal(sameValue('1', '1,000'), false);
+  assert.equal(sameValue('1.5', '1,500'), false);
+  assert.equal(sameValue('1,500', '1,500'), true);
+  // A check that looked at nothing never restarts the schedule; a wrong clock can't win fault edits.
+  const { fullCheck } = await import('../../src/core/model.js');
+  assert.equal(fullCheck({ checked: 0, skipped: 0 }), false);
+  assert.equal(fullCheck({ checked: 8, skipped: 2 }), true);
+  assert.equal(fullCheck({ checked: 7, skipped: 3 }), false);
+  const f = cleanFault({ id: uid(), code: 'F', at: T0, editedAt: T0 + 900 * DAY }, T0);
+  assert.equal(f.editedAt, T0 + DAY);
+});

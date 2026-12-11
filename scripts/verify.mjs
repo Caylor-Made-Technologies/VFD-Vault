@@ -22,13 +22,15 @@ row('Built files match their sources', !stale.length, stale.length ? `rebuilt ${
 const tests = ['tests/js', 'tests/ui'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.test.js')).map((f) => `${d}/${f}`));
 const floor = { lines: 95, branches: 85, functions: 90 };
 const r = spawnSync(process.execPath, ['--test', '--experimental-test-coverage',
-  '--test-coverage-include=src/core/**', '--test-coverage-include=src/store.js', '--test-coverage-include=src/ui/**',
+  '--test-coverage-include=src/core/**', '--test-coverage-include=src/store.js', '--test-coverage-include=src/ui/**', '--test-coverage-include=caylor-ui/vanilla/**',
   `--test-coverage-lines=${floor.lines}`, `--test-coverage-branches=${floor.branches}`, `--test-coverage-functions=${floor.functions}`,
   ...tests], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const out = r.stdout + r.stderr;
 const num = (k) => +(out.match(new RegExp(`^# ${k} (\\d+)`, 'm'))?.[1] ?? NaN);
 // Every test must pass: none failed, none cancelled (a crash mid-file), and the runner itself exited cleanly.
-row('Tests', r.status === 0 && num('fail') === 0 && num('cancelled') === 0 && num('pass') > 0, `${num('pass')} passed, ${num('fail')} failed, ${num('cancelled')} cancelled`);
+// A skipped or to-do test is a check that was switched off, so it fails the run too.
+row('Tests', r.status === 0 && num('fail') === 0 && num('cancelled') === 0 && num('skipped') === 0 && num('todo') === 0 && num('pass') > 0,
+  `${num('pass')} passed, ${num('fail')} failed, ${num('cancelled')} cancelled, ${num('skipped') + num('todo')} skipped`);
 const all = out.match(/# all files\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)/);
 const cov = all ? { lines: +all[1], branches: +all[2], functions: +all[3] } : null;
 row('Coverage of data logic and screens', !!cov && cov.lines >= floor.lines && cov.branches >= floor.branches && cov.functions >= floor.functions,

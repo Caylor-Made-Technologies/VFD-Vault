@@ -1,8 +1,8 @@
 // Small shared UI helpers. All text goes in with textContent (through h()), never innerHTML, so
 // anything a person types or a backup file holds is always shown as plain text.
-import { h, Button, Sheet, closeSheets } from '../../caylor-ui/vanilla/ui.js';
+import { h, Button, Sheet, closeSheets, anySheetDirty } from '../../caylor-ui/vanilla/ui.js';
 
-export { h, Button, Sheet, closeSheets };
+export { h, Button, Sheet, closeSheets, anySheetDirty };
 export { Card, EmptyState, ErrorState, Skeleton } from '../../caylor-ui/vanilla/ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -129,7 +129,6 @@ export function armedButton({ label, armedLabel, onConfirm, block = true }) {
   return b;
 }
 
-/** Ask a yes/no question in a sheet. Resolves true only on the confirm button. */
 /**
  * A yes/no question in a sheet. Resolves true or false, or onClose (default false) when the sheet is
  * closed without an answer, so a caller can tell "No" from "never mind".
@@ -183,3 +182,9 @@ export function enterMovesOn(container, selector = 'input.prow-value') {
     if (next) next.focus(); else e.target.blur();
   });
 }
+
+// Which keyboard a value box gets: numbers for numeric settings, letters otherwise. Negative numbers get
+// the full keyboard, because some phones' number pads have no minus key.
+const NUMERIC_UNIT = /^(hz|s|sec|ms|a|v|vac|vdc|kw|hp|rpm|%|ma|ohm|°c|°f|min|h|khz|nm)$/i;
+const NUMBER = /^\+?(?:\d+\.?\d*|\.\d+)$/;
+export const wantsNumber = (r) => (r.value ? NUMBER.test(r.value.trim()) : NUMERIC_UNIT.test(r.unit || ''));

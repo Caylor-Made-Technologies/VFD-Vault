@@ -8,7 +8,7 @@ export const LIMITS = {
   drives: 2000, revisions: 500, params: 300, photos: 12,
   tag: 40, area: 60, brand: 40, model: 60, catalog: 60, serial: 60, firmware: 30, notes: 2000,
   motor: 16, successor: 60, code: 20, name: 60, value: 60, unit: 12, why: 300, by: 60,
-  io: 80, point: 30, func: 60, ioNote: 80, faults: 300, faultCode: 30, faultNote: 300, checks: 100, checkNote: 300, gone: 600, diffs: 60,
+  io: 80, point: 30, func: 60, ioNote: 80, faults: 300, faultCode: 30, faultNote: 300, checks: 100, checkNote: 300, gone: 2000, diffs: 60,
 };
 
 /** What a saved version was: field practice names backups by status (as found, as left, and so on). */
@@ -126,7 +126,8 @@ export function cleanFault(f, now = Date.now()) {
   if (!f || typeof f !== 'object' || !okId(f.id)) return null;
   const row = { id: f.id, on: cleanDate(f.on), code: cleanText(f.code, LIMITS.faultCode), when: pick(f.when, FAULT_WHEN, ''), note: cleanNote(f.note, LIMITS.faultNote), by: cleanText(f.by, LIMITS.by), at: cleanTime(f.at, now) };
   // When the entry was last changed, so a restore keeps the newer edit of the same fault.
-  row.editedAt = Math.max(row.at, cleanTime(f.editedAt, row.at));
+  // Capped at a day ahead, so a phone whose clock is wrong can't win every later edit.
+  row.editedAt = Math.min(Math.max(row.at, cleanTime(f.editedAt, row.at)), now + 864e5);
   return row.code || row.note ? row : null;
 }
 
@@ -147,6 +148,9 @@ export function cleanCheck(c, now = Date.now()) {
     diffs, kept: diffs.length || c.different ? pick(c.kept, { drive: 1, record: 1 }, '') : '',
   };
 }
+
+/** A check that looked at at least 8 in 10 of the settings. Only these restart the check schedule. */
+export const fullCheck = (c) => c.checked >= 1 && c.checked >= Math.ceil(0.8 * (c.checked + c.skipped));
 
 /** Ids of faults and checks that were deleted, kept so a restore from an older backup doesn't bring them back. */
 const cleanGone = (list) => [...new Set((Array.isArray(list) ? list : []).filter(okId))].slice(-LIMITS.gone);
@@ -194,6 +198,10 @@ export function cleanDrive(raw, now = Date.now()) {
     faults: keepNewest(dedupe(raw.faults, Infinity, (f) => cleanFault(f, now)).filter(notGone(gone)), LIMITS.faults).sort(faultOrder),
     checks: dedupe(raw.checks, Infinity, (c) => cleanCheck(c, now)).filter(notGone(gone)).sort((a, b) => a.at - b.at).slice(-LIMITS.checks),
     gone,
+    // When the details and the wiring were last edited, so a restore keeps each one's newer edit
+    // separately (logging a fault on another phone must not roll back wiring changed here). 0 = not known.
+    detailsEditedAt: Math.min(cleanTime(raw.detailsEditedAt, 0), now + 864e5),
+    ioEditedAt: Math.min(cleanTime(raw.ioEditedAt, 0), now + 864e5),
     sample: raw.sample === true,
     createdAt,
     updatedAt: Math.max(createdAt, cleanTime(raw.updatedAt, createdAt)),
@@ -207,7 +215,7 @@ export function newDrive(fields, now = Date.now()) {
 
 /** New details for an existing drive (the settings history and photos are kept as they are). */
 export function updateDetails(drive, fields, now = Date.now()) {
-  const next = cleanDrive({ ...drive, ...fields, id: drive.id, revisions: drive.revisions, photos: drive.photos, io: drive.io, faults: drive.faults, checks: drive.checks, createdAt: drive.createdAt, sample: drive.sample, updatedAt: now }, now);
+  const next = cleanDrive({ ...drive, ...fields, id: drive.id, revisions: drive.revisions, photos: drive.photos, io: drive.io, faults: drive.faults, checks: drive.checks, gone: drive.gone, ioEditedAt: drive.ioEditedAt, createdAt: drive.createdAt, sample: drive.sample, updatedAt: now, detailsEditedAt: now }, now);
   return next || drive;
 }
 
@@ -309,7 +317,7 @@ export function tagTaken(drives, tag, exceptId) {
 
 /** Replace a drive's wiring / I-O list (cleaned, capped). */
 export function setIo(drive, rows, now = Date.now()) {
-  return { ...drive, io: dedupe(rows, LIMITS.io, cleanIo), updatedAt: Math.max(now, drive.updatedAt + 1) };
+  return { ...drive, io: dedupe(rows, LIMITS.io, cleanIo), ioEditedAt: now, updatedAt: Math.max(now, drive.updatedAt + 1) };
 }
 
 /** Add or replace one fault (matched by id). Newest first. */
@@ -358,7 +366,7 @@ export function checkDue(drive, now = Date.now()) {
   const days = drive.critical ? CHECK_DAYS.critical : CHECK_DAYS.normal;
   // A check stamped in the future (a phone with a wrong clock) doesn't count, so it can't mute the reminder.
   // A partial check (under 80% of the settings looked at) doesn't restart the clock.
-  const last = drive.checks.filter((c) => c.at <= now + 864e5 && c.checked >= Math.ceil(0.8 * (c.checked + c.skipped))).at(-1);
+  const last = drive.checks.filter((c) => c.at <= now + 864e5 && fullCheck(c)).at(-1);
   const since = last?.at ?? drive.revisions[0].at;
   return { due: now - since > days * 864e5, days, since };
 }
@@ -368,13 +376,21 @@ export function checkDue(drive, now = Date.now()) {
  * numbers: 60 and 60.0, 1,5 and 1.5, and "10 s" and 10 (a unit typed after the number is ignored).
  */
 const NUM_UNIT = /^([-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*([A-Za-z%°/]{0,8})$/;
-const asNumber = (v) => { const m = NUM_UNIT.exec(v); return m ? { n: Number(m[1].replace(',', '.')), unit: m[2].toLowerCase() } : null; };
-export function sameValue(a, b) {
+const asNumber = (v) => {
+  const m = NUM_UNIT.exec(v);
+  // "1,000" could be a thousand or 1.000: too unsure to call equal to anything but itself.
+  if (!m || /,\d{3}$/.test(m[1])) return null;
+  return { n: Number(m[1].replace(',', '.')), unit: m[2].toLowerCase() };
+};
+/** unit: the unit on record for this setting, so "10 min" read off the drive doesn't match a record of 10 s. */
+export function sameValue(a, b, unit = '') {
   const x = cleanText(a, LIMITS.value), y = cleanText(b, LIMITS.value);
   if (x.toLowerCase() === y.toLowerCase()) return true;
   const nx = asNumber(x), ny = asNumber(y);
+  if (!nx || !ny || nx.n !== ny.n) return false;
   // Two different units written out (10 s and 10 min) are not the same setting.
-  return !!nx && !!ny && nx.n === ny.n && (!nx.unit || !ny.unit || nx.unit === ny.unit);
+  const recordUnit = ny.unit || cleanText(unit, LIMITS.unit).toLowerCase();
+  return !nx.unit || !recordUnit || nx.unit === recordUnit;
 }
 
 const HEADER_WORDS = /^(no\.?|#|code|param(eter)?s?( no\.?| number| code)?|number|id|name|description|value|setting|data|current|unit|units|tag)$/i;

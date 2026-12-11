@@ -62,9 +62,12 @@ export function listView(app) {
       h('span', {}, remind),
       Button({ label: 'Download backup', icon: icon('download', 18), onClick: async (e) => {
         const b = e.currentTarget; b.disabled = true;
-        // Loaded only when tapped, so the backup code costs the drive list nothing at first paint.
-        const { downloadFullBackup } = await import('./backupfile.js');
-        if (await downloadFullBackup(app)) b.closest('.notice')?.remove(); else b.disabled = false;
+        try {
+          // Loaded only when tapped, so the backup code costs the drive list nothing at first paint.
+          const { downloadFullBackup } = await import('./backupfile.js');
+          if (await downloadFullBackup(app)) { b.closest('.notice')?.remove(); return; }
+        } catch { toast("The backup couldn't be made. Try again.", 'alarm'); }
+        b.disabled = false;
       } })));
   }
   if (samples) root.append(h('p', { class: 'muted small' }, 'Sample drives are marked. Remove them any time from More.'));
@@ -76,7 +79,7 @@ export function listView(app) {
     b.addEventListener('click', () => { lastFilter = k; for (const c of chips) c.setAttribute('aria-pressed', String(c === b)); draw(); });
     return b;
   });
-  if (chips.length > 1) root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Show' }, ...chips));
+  if (chips.length > 1) root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter drives' }, ...chips));
 
   const results = h('div', { class: 'results' });
   const status = h('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
@@ -117,6 +120,7 @@ function row(d) {
   if (d.sample) pills.append(pill('Sample', 'accent'));
   if (d.critical) pills.append(pill('Critical', 'accent'));
   if (checkDue(d)?.due) pills.append(pill('Check due', 'warn'));
+  if (faultCounts(d).some((c) => c.count > 1)) pills.append(pill('Repeat fault', 'warn'));
   if (d.service !== 'in-service') pills.append(pill(SERVICE[d.service], 'muted'));
   if (flag === 'alarm') pills.append(pill('Discontinued', 'alarm'));
   if (flag === 'warn') pills.append(pill('End of sale', 'warn'));

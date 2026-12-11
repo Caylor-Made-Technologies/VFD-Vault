@@ -1,9 +1,8 @@
 // Check the record against the drive itself: go down the saved settings, tap Matches or type what the
 // drive shows. Saving records the check (who, when, how many matched). If anything was different, the
 // tech can save what the drive shows as a new version labeled As found; the old record stays in History.
-import { currentRevision, addCheck, addRevision, sameValue, cleanText, uid, LIMITS } from '../core/model.js';
-import { h, icon, Button, EmptyState, field, input, toast, ask, screenHead, section, plural, enterMovesOn } from './dom.js';
-import { wantsNumber } from './editor.js';
+import { currentRevision, addCheck, addRevision, sameValue, fullCheck, cleanText, uid, LIMITS } from '../core/model.js';
+import { h, icon, Button, EmptyState, field, input, toast, ask, screenHead, section, plural, enterMovesOn, wantsNumber } from './dom.js';
 
 let seq = 0;
 
@@ -54,22 +53,29 @@ export function checkView(app, d) {
       result);
     const show = () => {
       el.dataset.state = r.state;
-      matches.setAttribute('aria-pressed', String(r.state === 'match' && sameValue(r.seen, p.value)));
+      matches.setAttribute('aria-pressed', String(r.state === 'match' && sameValue(r.seen, p.value, p.unit)));
       result.textContent = r.state === 'match' ? 'Matches' : r.state === 'diff' ? `Different: the drive shows ${r.seen}${p.unit ? ' ' + p.unit : ''}` : '';
       refresh();
     };
-    seen.addEventListener('input', () => {
+    // A match shows as soon as it's typed; "different" waits until the box is left, so typing 10.5 doesn't
+    // flash "Different: 1" on the way.
+    const judge = (final) => {
       r.seen = cleanText(seen.value, LIMITS.value);
-      r.state = !r.seen ? '' : sameValue(r.seen, p.value) ? 'match' : 'diff';
+      r.state = !r.seen ? '' : sameValue(r.seen, p.value, p.unit) ? 'match' : final || r.state === 'diff' ? 'diff' : '';
       show();
-    });
+    };
+    seen.addEventListener('input', () => judge(false));
+    seen.addEventListener('change', () => judge(true));
+    r.judge = judge;
     matches.addEventListener('click', () => {
       if (r.state === 'match') { r.seen = ''; r.state = ''; seen.value = ''; show(); return; }
       r.seen = p.value; r.state = 'match'; seen.value = p.value;
       show();
       // On to the next setting not yet checked, so a run of matches is one tap each.
       const next = rows.slice(rows.indexOf(r) + 1).find((x) => !x.state);
-      next?.matches.focus();
+      const to = next?.matches || save;
+      to.scrollIntoView?.({ block: 'center' });
+      to.focus({ preventScroll: true });
     });
     r.matches = matches;
     return el;
@@ -89,6 +95,7 @@ export function checkView(app, d) {
   let saving = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    for (const r of rows) r.judge(true); // a value still being typed counts
     const c = counts();
     if (saving || !c.checked) return;
     saving = true;
@@ -121,10 +128,13 @@ export function checkView(app, d) {
       }
       if (!await app.putDrive(next)) return;
       app.leaveGuard = null; app.isDirty = null;
-      const msg = !c.diff ? `Check saved: all ${plural(c.checked, 'setting')} matched`
-        : moved ? `Check saved. The settings were changed while you checked, so no new version was made.`
-        : `Check saved: ${plural(c.diff, 'setting')} different${kept === 'drive' ? (newVersion ? ', new version saved' : '') : '. Set the drive back to match the record.'}`;
-      toast(msg, c.diff ? 'warn' : 'ok');
+      const partial = !fullCheck({ checked: c.checked, skipped: c.skipped })
+        ? ` Only ${c.checked} of ${rows.length} checked, so this drive still needs a full check.` : '';
+      const msg = (!c.diff ? `Check saved: all ${plural(c.checked, 'setting')} matched.` : '')
+        + (!c.diff ? '' : moved ? 'Check saved. The settings were changed while you checked, so no new version was made.'
+          : `Check saved: ${plural(c.diff, 'setting')} different${kept === 'drive' ? (newVersion ? ', new version saved.' : '.') : '. Set the drive back to match the record.'}`)
+        + partial;
+      toast(msg, c.diff || partial ? 'warn' : 'ok');
       app.go(`#/drive/${d.id}`);
     } finally {
       saving = false;

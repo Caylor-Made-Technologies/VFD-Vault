@@ -23,14 +23,16 @@ export async function backupBlob(app, drives = app.state.drives) {
  * @returns {Promise<boolean>} true when the date was saved (a failed save only means the reminder may show early).
  */
 export async function downloadFullBackup(app) {
+  let made;
   try {
-    const { blob, missed } = await backupBlob(app);
-    download(`vfd-vault-backup-${new Date().toISOString().slice(0, 10)}.json`, blob);
-    const saved = await app.commit({ ...app.state, settings: { ...app.state.settings, lastBackupAt: Date.now() } });
-    toast(`Backup of ${plural(app.state.drives.length, 'drive')} downloaded${missed ? `. ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : ''}`, missed ? 'warn' : 'ok');
-    return !!saved;
+    made = await backupBlob(app);
+    download(`vfd-vault-backup-${new Date().toISOString().slice(0, 10)}.json`, made.blob);
   } catch {
     toast("The backup couldn't be made. Try again.", 'alarm');
     return false;
   }
+  // A phone may only preview the file, so the message says to keep it somewhere off the phone.
+  const { missed } = made;
+  toast(`Backup file of ${plural(app.state.drives.length, 'drive')} made. Keep it somewhere off this phone, like emailed to yourself.${missed ? ` ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : ''}`, missed ? 'warn' : 'ok');
+  try { return !!await app.commit({ ...app.state, settings: { ...app.state.settings, lastBackupAt: Date.now() } }); } catch { return false; }
 }

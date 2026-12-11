@@ -43,7 +43,7 @@ export function moreView(app) {
     } finally { backupBtn.disabled = !hasData(app); }
   });
   backupBtn.disabled = !hasData(app);
-  const restoreBtn = Button({ label: 'Restore from a backup', block: true, icon: icon('upload', 18), onClick: () => restoreIn.click() });
+  const restoreBtn = Button({ label: 'Restore or add drives from a file', block: true, icon: icon('upload', 18), onClick: () => restoreIn.click() });
   restoreIn.addEventListener('change', async () => {
     const file = restoreIn.files?.[0];
     restoreIn.value = '';

@@ -34,7 +34,9 @@ export function driveView(app, d) {
     h('div', { class: 'actions-row' },
       Button({ label: 'History', href: `#/drive/${d.id}/history`, icon: icon('history', 18) }),
       Button({ label: 'Print sheet', href: `#/drive/${d.id}/print`, icon: icon('print', 18) }),
-      Button({ label: 'Edit details', href: `#/drive/${d.id}/edit`, icon: icon('edit', 18) }))));
+      Button({ label: 'Edit details', href: `#/drive/${d.id}/edit`, icon: icon('edit', 18) })),
+    // After a drive swap or a restore, checking is the first job, so it sits up here too.
+    rev?.params.length ? Button({ label: 'Check against the drive', variant: checkDue(d)?.due ? 'primary' : undefined, block: true, href: `#/drive/${d.id}/check`, icon: icon('check', 18) }) : null));
 
   // current settings
   if (rev && rev.params.length) {
@@ -42,7 +44,7 @@ export function driveView(app, d) {
       h('caption', { class: 'sr-only' }, `Current settings for ${d.tag}`),
       h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Parameter'), h('th', { scope: 'col' }, 'Name'), h('th', { scope: 'col', class: 'num' }, 'Value'))),
       h('tbody', {}, ...rev.params.map((p) => h('tr', {}, h('td', { class: 'code' }, p.code || '—'), h('td', {}, p.name), h('td', { class: 'num' }, h('strong', {}, p.value), p.unit ? h('span', { class: 'unit' }, ' ' + p.unit) : null)))));
-    const savedLine = h('p', { class: 'saved-by' }, `Saved ${agoPhrase(rev.at)}${rev.by ? ' by ' + rev.by : ''}`, h('span', { class: 'muted' }, ` (${fmtDateTime(rev.at)})`), rev.label ? pill(VERSION_LABELS[rev.label], 'accent') : null);
+    const savedLine = h('p', { class: 'saved-by' }, `Saved ${agoPhrase(rev.at)}${rev.by ? ' by ' + rev.by : ''}`, h('span', { class: 'muted' }, ` (${fmtDateTime(rev.at)})`), rev.label ? h('span', { class: 'ver-label' }, pill(VERSION_LABELS[rev.label], 'accent')) : null);
     root.append(section('Current settings', Card({}, h('div', { class: 'table-wrap' }, table), savedLine, rev.why ? h('p', { class: 'why' }, '“', rev.why, '”') : null,
       d.revisions.length > 1 ? h('a', { class: 'link', href: `#/drive/${d.id}/history` }, `${plural(d.revisions.length - 1, 'earlier version')}: see what changed`) : null)));
   } else {
@@ -164,11 +166,11 @@ function shareBlock(app, d) {
       const f = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
       const note = missed ? ` ${plural(missed, 'photo')} couldn\u2019t be read and ${missed === 1 ? 'was' : 'were'} left out.` : '';
       if (f && navigator.canShare?.({ files: [f] })) {
-        try { await navigator.share({ files: [f], title: `${d.tag} from VFD Vault` }); toast('Shared.' + note, missed ? 'warn' : 'ok'); }
-        catch (e) { if (e?.name !== 'AbortError') { download(name, blob); toast('Saved as a file instead.' + note, 'warn'); } }
+        try { await navigator.share({ files: [f], title: `${d.tag} from VFD Vault` }); toast('Sent. On the other phone, open More, then Restore or add drives from a file. Nothing there is deleted.' + note, missed ? 'warn' : 'ok'); }
+        catch (e) { if (e?.name !== 'AbortError') { download(name, blob); toast('Couldn\u2019t open sharing, so the file was downloaded. Send it by email or text.' + note, 'warn'); } }
       } else {
         download(name, blob);
-        toast(`File downloaded. On the other phone, open More, then Restore from a backup.${note}`, missed ? 'warn' : 'ok');
+        toast(`File downloaded. Send it by email or text. On the other phone, open More, then Restore or add drives from a file.${note}`, missed ? 'warn' : 'ok');
       }
     } catch { toast("The file couldn't be made. Try again.", 'alarm'); }
     finally { file.disabled = false; }
@@ -178,6 +180,6 @@ function shareBlock(app, d) {
     catch { toast('This browser didn\u2019t allow copying. Use Print sheet instead.', 'warn'); }
   } });
   return h('div', { class: 'stack-tight' },
-    h('p', { class: 'hint' }, 'The file holds this drive with all its versions, wiring, faults and photos. The other phone adds it with Restore from a backup, and nothing there is deleted.'),
+    h('p', { class: 'hint' }, 'The file holds this drive with all its versions, wiring, faults and photos. The other phone adds it with Restore or add drives from a file, and nothing there is deleted.'),
     file, currentRevision(d) ? copy : null);
 }

@@ -2,7 +2,7 @@
 // can open one drive: #/drive/<id>). Screens are built from plain DOM in src/ui/.
 import { createStore, askToPersist } from './store.js';
 import { loadState, emptyState } from './core/state.js';
-import { h, icon, toast, ErrorState, Button, closeSheets } from './ui/dom.js';
+import { h, icon, toast, ErrorState, Button, closeSheets, anySheetDirty } from './ui/dom.js';
 import { disposeHero } from './ui/hero.js';
 
 import { VERSION } from './version.js';
@@ -31,10 +31,13 @@ const app = {
     const prev = app.state;
     app.state = next;
     const ok = await store.save(next);
+    // A save that failed is taken back, so the app never shows (or later saves) something that isn't stored.
+    // The sheet or screen that asked keeps what was typed, so trying again is one tap.
+    if (!ok) app.state = prev;
     // A failed save stays on screen as a banner until a later save works, so it can't be missed.
     const wasFailed = app.saveFailed;
     app.saveFailed = !ok;
-    if (!ok) { banner(); toast("Couldn't save on this phone. Your change is only on screen until you reload.", 'alarm'); }
+    if (!ok) { banner(); toast("Couldn't save on this phone, so nothing changed. What you typed is still here: free up space, then try again.", 'alarm'); }
     else if (store.mode !== 'idb' || wasFailed) banner();
     if (ok && !prev.drives.length && next.drives.length) askToPersist();
     applyTheme();
@@ -62,7 +65,7 @@ function banner() {
   const el = document.getElementById('banner');
   el.replaceChildren();
   const say = (text) => el.append(h('div', { class: 'banner', role: 'alert' }, icon('alert', 18), h('span', {}, text)));
-  if (app.saveFailed && !app.readOnly) say("Your last change couldn't be saved on this phone, so it's only on screen. Free up space or leave private browsing, then try again. Download a backup from More if you can.");
+  if (app.saveFailed && !app.readOnly) say("Your last change couldn't be saved on this phone. Free up space or leave private browsing, then try again. Download a backup from More if you can.");
   if (app.readOnly) say('This phone has VFD Vault data from a newer version of the app. Reload or update the app before making changes; nothing will be saved until then.');
   else if (store.mode === 'local') say("This browser blocked the app's main storage, so drives are kept in simpler storage and photos only until you close the app. Install the app or leave private browsing for full storage.");
   else if (store.mode === 'memory') say("This browser isn't letting VFD Vault save. Changes last only until you close the app. Turn off private browsing, or download a backup before you leave.");
@@ -136,9 +139,26 @@ async function render() {
     screen.after?.();
   } catch (e) {
     if (my !== seq) return;
+    // A page left open across an update can load a new screen that needs newer shared code than the page
+    // has in memory. Reloading once picks up the matching set. Never in memory-only mode, where a reload
+    // would lose the drives.
+    if (staleCode(e) && store.mode !== 'memory' && reloadOnce()) return;
     showCrash(e);
   }
   lastHash = hash;
+}
+
+function staleCode(e) {
+  return /dynamically imported module|does not provide an export|importing a module script failed|error loading dynamically/i.test(String(e?.message || ''));
+}
+function reloadOnce() {
+  try {
+    const last = +sessionStorage.getItem('vfd-vault-reload') || 0;
+    if (Date.now() - last < 5 * 60e3) return false;
+    sessionStorage.setItem('vfd-vault-reload', String(Date.now()));
+  } catch { return false; }
+  app.reload();
+  return true;
 }
 
 // Unsaved changes: ask before leaving the settings editor or a form.
@@ -159,7 +179,7 @@ window.addEventListener('hashchange', async () => {
 });
 // Closing the tab: warn only when something is actually typed and unsaved (a screen's isDirty, or a sheet's).
 window.addEventListener('beforeunload', (e) => {
-  if (app.isDirty?.() ?? !!app.leaveGuard) { e.preventDefault(); e.returnValue = ''; }
+  if ((app.isDirty?.() ?? !!app.leaveGuard) || anySheetDirty()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ---------- errors: show a way back, never a blank screen ----------

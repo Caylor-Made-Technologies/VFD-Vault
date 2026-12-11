@@ -93,7 +93,11 @@ export function mergeDrives(current, incoming) {
     const gone = new Set(goneList);
     const faults = keepNewest(unionById(newer.faults, older.faults, gone), LIMITS.faults).sort(faultOrder);
     const checks = unionById(newer.checks, older.checks, gone).sort((a, b) => a.at - b.at).slice(-LIMITS.checks);
-    const merged = { ...newer, id: cur.id, revisions, photos, faults, checks, gone: goneList, sample: cur.sample && inc.sample, createdAt: Math.min(cur.createdAt, inc.createdAt), updatedAt: Math.max(cur.updatedAt, inc.updatedAt) };
+    // Details (tag, motor, notes, critical...) and wiring each follow the copy where they were edited
+    // last; when that isn't known (older data), the newer copy.
+    const pick = (k) => ((inc[k] || 0) > (cur[k] || 0) ? inc : (cur[k] || 0) > (inc[k] || 0) ? cur : newer);
+    const det = pick('detailsEditedAt'), wire = pick('ioEditedAt');
+    const merged = { ...det, io: wire.io, ioEditedAt: wire.ioEditedAt, id: cur.id, revisions, photos, faults, checks, gone: goneList, sample: cur.sample && inc.sample, createdAt: Math.min(cur.createdAt, inc.createdAt), updatedAt: Math.max(cur.updatedAt, inc.updatedAt) };
     if (same(merged, cur)) unchanged++; else { byId.set(cur.id, merged); updated++; }
   }
   return { drives: [...byId.values()], added, updated, unchanged, full };

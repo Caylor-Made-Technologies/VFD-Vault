@@ -76,6 +76,9 @@ const openSheets = new Set();
  * For a screen change: closes every open sheet. If one holds unsaved typing, it shows its
  * "Discard what you typed?" prompt instead and this returns false, so the caller can stay put.
  */
+/** True when an open sheet holds unsaved typing (for a "leave this page?" warning). */
+export const anySheetDirty = () => [...openSheets].some((s) => s.dirty());
+
 export function closeSheets() {
   for (const s of openSheets) if (s.dirty()) { s.close(); return false; }
   for (const s of [...openSheets]) s.close(true);

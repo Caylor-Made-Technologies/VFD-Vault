@@ -96,7 +96,7 @@ test('a drive with no wiring suggests common rows; only the ones filled in are s
   await go('#/drive/' + drive('AHU-3 SF').id);
   byText('button', 'Write down wiring and I/O').click();
   let s = await sheet();
-  const hints = [...s.querySelectorAll('.io-edit-row')].map((r) => r.querySelectorAll('input')[1].placeholder);
+  const hints = [...s.querySelectorAll('.io-hint')].map((x) => x.textContent.replace(/^Suggested: (.+?)\. Type.*$/, '$1'));
   assert.ok(hints.includes('Start / run input') && hints.includes('Node address'));
   assert.match(s.querySelector('.io-hint').textContent, /Suggested: Start \/ run input/, 'the suggestion is spelled out, not only grey text');
   assert.ok([...s.querySelectorAll('.io-edit-row label')].some((l) => l.textContent === 'Parameter or port'), 'the comms row asks for a parameter, not a terminal');
@@ -189,7 +189,8 @@ test('when the record is right, the check is saved and no new version is made', 
   const after = drive('VFD-204');
   assert.equal(after.revisions.length, d.revisions.length);
   assert.equal(after.checks.at(-1).kept, 'record');
-  assert.match(byText('.sec', 'Checked against the drive').textContent, /record was kept/);
+  assert.match(byText('.sec', 'Checked against the drive').textContent, /Record kept/);
+  assert.ok(byText(".sec a", "Check it again"), "the card offers to check again");
   assert.doesNotMatch(byText('.sec', 'Checked against the drive').textContent, /restart the schedule/, 'a full check resets the schedule');
 });
 
@@ -363,6 +364,7 @@ test('a failed save leaves a banner up until a save works', async () => {
   app.store.save = async () => false;
   await app.putDrive({ ...drive('VFD-204'), notes: 'x' });
   assert.match($('#banner').textContent, /couldn.t be saved/);
+  assert.notEqual(drive('VFD-204').notes, 'x', 'a failed save is taken back, not left in memory to be saved later');
   app.store.save = real;
   await app.putDrive({ ...drive('VFD-204'), notes: 'y' });
   assert.doesNotMatch($('#banner').textContent, /couldn.t be saved/);
@@ -459,6 +461,21 @@ test('copying to a drive with no motor nameplate says the motors cannot be compa
   s.querySelector('.sheet-head button').click();
   await closed();
   await go('#/');
+});
+
+test('a partial check says the drive still needs a full one; repeat faults show on the list', async () => {
+  const d = drive('VFD-204');
+  await go('#/drive/' + d.id);
+  assert.equal(byText('.actions a', 'Check against the drive').getAttribute('href'), `#/drive/${d.id}/check`, 'checking is one tap from the top');
+  await go(`#/drive/${d.id}/check`);
+  $$('.crow')[0].querySelector('button').click();
+  $('form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+  await waitFor(() => location.hash === '#/drive/' + d.id);
+  assert.match($('#toast').textContent, /still needs a full check/);
+  const v = drive('VFD-101');
+  await app.putDrive({ ...v, faults: [...v.faults, { ...v.faults[0], id: 'repeat0001', at: v.faults[0].at + 1 }] });
+  await go('#/');
+  assert.match(byText('.drive-row', 'VFD-101').textContent, /Repeat fault/);
 });
 
 test('no errors were logged', () => {

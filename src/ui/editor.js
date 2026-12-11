@@ -2,14 +2,8 @@
 // every save becomes a new version in the history with who and why. Nothing is ever overwritten.
 import { addRevision, currentRevision, diffParams, countChanges, paramKey, cleanText, parseParamList, LIMITS, VERSION_LABELS, MOTOR_FIELDS } from '../core/model.js';
 import { TEMPLATES, templateById, suggestTemplate } from '../core/templates.js';
-import { h, icon, Button, Sheet, field, input, select, toast, ask, screenHead, section, plural, enterMovesOn } from './dom.js';
+import { h, icon, Button, Sheet, field, input, select, toast, ask, screenHead, section, plural, enterMovesOn, wantsNumber } from './dom.js';
 
-// Units that mean a number, so the phone shows its number keyboard.
-const NUMERIC_UNIT = /^(hz|s|sec|ms|a|v|vac|vdc|kw|hp|rpm|%|ma|ohm|°c|°f|min|h|khz|nm)$/i;
-const NUMBER = /^\+?(?:\d+\.?\d*|\.\d+)$/;
-/** Number keyboard when the row holds a number or has a number unit. Codes like 'Ramp' keep letters,
- *  and so do negative values: the iPhone number keyboard has no minus key. */
-export const wantsNumber = (r) => (r.value ? NUMBER.test(r.value.trim()) : NUMERIC_UNIT.test(r.unit || ''));
 
 let seq = 0;
 
@@ -129,7 +123,7 @@ export function editorView(app, d) {
     filterNote, h('div', { class: 'fill-from' }, pasteBtn, copyBtn), pasteNote);
 
   /** Put values from a pasted list or another drive into this list. Returns a sentence saying what happened. */
-  function fillIn(params, from) {
+  function fillIn(params, from, extra = '') {
     let updated = 0, added = 0, full = 0;
     const units = [];
     for (const p of params) {
@@ -145,9 +139,9 @@ export function editorView(app, d) {
     }
     clearFilter();
     draw();
-    const msg = `From ${from}: ${plural(updated, 'value')} filled in, ${plural(added, 'new parameter')} added${full ? `, ${plural(full, 'row')} didn\u2019t fit (limit ${LIMITS.params})` : ''}.${units.length ? ` Different units: ${units.slice(0, 3).join(', ')}${units.length > 3 ? ` and ${units.length - 3} more` : ''}.` : ''} Check them, then save.`;
+    const msg = `From ${from}: ${plural(updated, 'value')} filled in, ${plural(added, 'new parameter')} added${full ? `, ${plural(full, 'row')} didn\u2019t fit (limit ${LIMITS.params})` : ''}.${units.length ? ` Different units: ${units.slice(0, 3).join(', ')}${units.length > 3 ? ` and ${units.length - 3} more` : ''}.` : ''}${extra} Check them, then save.`;
     pasteNote.textContent = msg;
-    toast(msg, full || units.length ? 'warn' : 'ok');
+    toast(msg, full || units.length || extra ? 'warn' : 'ok');
   }
 
   // Copy from a twin drive: same-model drives first. A different motor nameplate gets a warning,
@@ -162,16 +156,18 @@ export function editorView(app, d) {
       const differs = MOTOR_FIELDS.some(([k]) => src.motor[k] && d.motor[k] && String(src.motor[k]).trim().toLowerCase() !== String(d.motor[k]).trim().toLowerCase());
       // No nameplate on this drive means the motors can't be compared: say so rather than copy silently.
       const unknown = !differs && Object.keys(src.motor).length > 0 && !Object.keys(d.motor).length;
-      const copy = () => { s.close(true); fillIn(currentRevision(src).params, src.tag); };
+      const motorNote = differs || unknown ? ` ${src.tag} ${differs ? 'runs a different motor' : 'has a motor nameplate this drive doesn\u2019t'}: check current limit, overload and base speed before you save.` : '';
+      const copy = () => { s.close(true); fillIn(currentRevision(src).params, src.tag, motorNote); };
       if (!differs && !unknown) { copy(); return; }
-      const go = Button({ label: 'Copy the settings anyway', variant: 'primary', block: true, onClick: copy });
+      const go = Button({ label: 'Copy the settings anyway', block: true, onClick: copy });
       area.replaceChildren(
         h('div', { class: 'notice notice-warn', role: 'alert' }, icon('alert', 18), h('span', {},
           unknown
             ? `${src.tag}’s motor is ${motorText(src)}. This drive’s motor nameplate isn’t filled in, so they can’t be compared. Motor settings like current limit, overload and base speed must match the motor on this drive: check each one before you save.`
             : `${src.tag}’s motor is ${motorText(src)}. This one is ${motorText(d)}. Motor settings like current limit, overload and base speed must match the motor on this drive: check each one before you save.`)),
-        go, Button({ label: 'Pick another drive', block: true, onClick: () => { area.replaceChildren(...listButtons()); area.querySelector('button')?.focus(); } }));
-      go.focus();
+        Button({ label: 'Pick another drive', variant: 'primary', block: true, onClick: () => { area.replaceChildren(...listButtons()); area.querySelector('button')?.focus(); } }), go);
+      area.querySelector('.notice').setAttribute('tabindex', '-1');
+      area.querySelector('.notice').focus();
     };
     const listButtons = () => pickList.map((x) => h('button', { type: 'button', class: 'pick-row', onclick: () => choose(x) },
       h('strong', {}, x.tag), h('span', { class: 'muted' }, [x.brand, x.model].filter(Boolean).join(' ') || 'Brand and model not set'),
