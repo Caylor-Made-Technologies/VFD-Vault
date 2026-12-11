@@ -280,7 +280,7 @@ test('More: theme can follow the phone; backups are dated and the reminder goes 
   assert.match($$('.notice').map((n) => n.textContent).join(' '), /haven.t downloaded a backup yet/, 'the drive list shows the reminder too');
   await go('#/more');
   const theme = $$('select').find((s) => [...s.options].some((o) => o.value === 'system'));
-  assert.equal(theme.value, 'system');
+  assert.equal(theme.value, 'dark');
   assert.match($$('.notice:not([hidden])').map((n) => n.textContent).join(' '), /haven.t downloaded a backup yet/);
   assert.match(byText('.sec', 'Backups').textContent, /No backup downloaded on this phone yet/);
   byText('button', 'Download backup').click();

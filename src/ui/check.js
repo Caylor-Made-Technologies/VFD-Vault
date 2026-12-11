@@ -21,6 +21,8 @@ export function checkView(app, d) {
   // Made when the screen opens, so saving twice (a retry after a failed save) can't record two checks.
   const checkId = uid();
   const progress = h('p', { class: 'change-count check-progress', role: 'status', 'aria-live': 'polite' });
+  // The same count as a bar (green for matches, amber for differences); the words above it are what's read out.
+  const meter = h('div', { class: 'check-meter', 'aria-hidden': 'true' }, h('span', { class: 'check-meter-ok' }), h('span', { class: 'check-meter-diff' }));
   const by = input({ value: app.state.settings.name, max: LIMITS.by, autocomplete: 'name' });
   const note = input({ max: LIMITS.checkNote, placeholder: 'For example: after the drive swap' });
   const save = Button({ label: 'Save this check', variant: 'primary', block: true, icon: icon('check', 18) });
@@ -33,6 +35,8 @@ export function checkView(app, d) {
     const c = counts();
     progress.textContent = c.checked ? `${c.checked} of ${rows.length} checked${c.diff ? `, ${c.diff} different` : ', all matching so far'}` : `${plural(rows.length, 'setting')} to check`;
     save.disabled = !c.checked;
+    meter.style.setProperty('--m-ok', (100 * c.match / rows.length).toFixed(1) + '%');
+    meter.style.setProperty('--m-diff', (100 * c.diff / rows.length).toFixed(1) + '%');
   };
 
   const rowEl = (r) => {
@@ -89,7 +93,7 @@ export function checkView(app, d) {
     h('p', { class: 'hint' }, 'Read each setting off the drive’s keypad or software. Tap Matches, or type what the drive shows if it’s different. Settings you leave blank are saved as not checked.'),
     section(`Settings in the ${rev.label === 'as-left' ? 'as-left ' : ''}record`, list),
     section('About this check', h('div', { class: 'grid' }, field('Checked by', by, { wide: true }), field('Note', note, { wide: true, hint: 'Optional.' }))),
-    h('div', { class: 'check-bar' }, progress,
+    h('div', { class: 'check-bar' }, progress, meter,
       h('div', { class: 'form-actions' }, save, Button({ label: 'Cancel', block: true, href: `#/drive/${d.id}` }))));
 
   let saving = false;

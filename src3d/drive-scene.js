@@ -1,10 +1,11 @@
 // The drive and its motor in 3D (lazy chunk with three.js, built to 3d/drive-scene.js). A generic
 // wall-mount drive (not any maker's design) with its keypad screen showing the tag, cabled to a
 // totally enclosed fan-cooled motor. On load: one short camera glide while the shaft spins up and
-// settles, then 0 frames until something changes. Same contents as the drawing in src/ui/art.js.
+// settles, then 0 frames until something changes. The floor is a circuit board that lights up while the
+// drive runs, and current runs down the cable. Drag sideways to turn it; tap to run it again. Same contents as the drawing in src/ui/art.js.
 import {
-  BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, Group, Mesh,
-  MeshStandardMaterial, PlaneGeometry, SRGBColorSpace, SphereGeometry, TorusGeometry, TubeGeometry, Vector3,
+  BoxGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, PlaneGeometry, RepeatWrapping, SRGBColorSpace, SphereGeometry, TorusGeometry, TubeGeometry, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { createStage } from '../caylor-ui/three/stage.js';
@@ -43,6 +44,63 @@ function softShadow() {
   return t;
 }
 
+// A small seeded random, so the board is the same every visit.
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/** The floor: blue circuit traces and pads, fading out at the edges. Lit by the drive (see mount). */
+function circuitFloor(disposables) {
+  const S = 512, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const x = c.getContext('2d');
+  const r = rng(11), step = 16;
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  for (let i = 0; i < 46; i++) {
+    let px = Math.round((r() * S) / step) * step, py = Math.round((r() * S) / step) * step;
+    const pts = [[px, py]];
+    let dir = Math.floor(r() * 4);
+    for (let k = 0; k < 3 + Math.floor(r() * 4); k++) {
+      const len = (2 + Math.floor(r() * 6)) * step;
+      const d = [[1, 0], [0, 1], [-1, 0], [0, -1]][dir];
+      if (r() < 0.45) { const j = 2 * step; px += d[0] * j + d[1] * j; py += d[1] * j + d[0] * j; pts.push([px, py]); }
+      px += d[0] * len; py += d[1] * len; pts.push([px, py]);
+      dir = (dir + (r() < 0.5 ? 1 : 3)) % 4;
+    }
+    x.strokeStyle = 'rgba(110,170,255,0.9)'; x.lineWidth = 2.2;
+    x.beginPath(); pts.forEach(([a, b], k) => (k ? x.lineTo(a, b) : x.moveTo(a, b))); x.stroke();
+    x.fillStyle = 'rgba(180,215,255,1)';
+    for (const [a, b] of [pts[0], pts[pts.length - 1]]) { x.beginPath(); x.arc(a, b, 4.5, 0, Math.PI * 2); x.fill(); }
+  }
+  // two chips
+  x.strokeStyle = 'rgba(110,170,255,0.9)'; x.lineWidth = 2; x.fillStyle = 'rgba(40,90,180,0.35)';
+  for (const [a, b, w, h] of [[150, 214, 72, 52], [318, 250, 92, 60]]) { x.fillRect(a, b, w, h); x.strokeRect(a, b, w, h); }
+  // fade to nothing at the edges
+  x.globalCompositeOperation = 'destination-in';
+  const fade = x.createRadialGradient(S / 2, S / 2, S * 0.12, S / 2, S / 2, S / 2);
+  fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = fade; x.fillRect(0, 0, S, S);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
+  disposables.push(t);
+  const mat = new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.32, toneMapped: false, color: 0x6ea6ff });
+  const m = new Mesh(new PlaneGeometry(5.4, 3.6), mat);
+  m.rotation.x = -Math.PI / 2; m.position.set(0, 0.001, 0.05);
+  m.userData.shadow = true; // decoration on the floor: not part of what the camera frames
+  return m;
+}
+
+/** A dark rubber cable with a band of light that can run along it (the texture's offset moves it). */
+function cableMaterial(disposables) {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 8;
+  const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 128, 0);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.42, 'rgba(0,0,0,1)'); g.addColorStop(0.5, 'rgba(255,255,255,1)'); g.addColorStop(0.58, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+  x.fillStyle = g; x.fillRect(0, 0, 128, 8);
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(9, 1);
+  disposables.push(t);
+  return new MeshStandardMaterial({ color: 0x0f1318, roughness: 0.75, metalness: 0.1, emissive: 0x3d8bff, emissiveMap: t, emissiveIntensity: 0 });
+}
+
 /** Text drawn on a canvas, for the keypad screen and the motor nameplate. Redrawn once fonts load. */
 function textTexture(w, h, draw) {
   const c = document.createElement('canvas');
@@ -62,6 +120,7 @@ function fitText(ctx, str, max, size, weight = 700) {
 
 function buildDrive(model, disposables) {
   const g = new Group();
+  const shown = { readout: model.readout };
   const body = paint(0xdfe4ea, 0.5, 0.12); // light enclosure, as in the drawing
   const front = paint(0x1b222c, 0.5, 0.2);
   const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
@@ -81,7 +140,7 @@ function buildDrive(model, disposables) {
     x.fillStyle = '#8fd0ff';
     fitText(x, model.tag, w - 48, 84, 800); x.fillText(model.tag, w / 2, h * 0.36);
     x.fillStyle = '#e8f4ff';
-    fitText(x, model.readout, w - 48, 66, 600); x.fillText(model.readout, w / 2, h * 0.72);
+    fitText(x, shown.readout, w - 48, 66, 600); x.fillText(shown.readout, w / 2, h * 0.72);
   });
   disposables.push(screen.texture);
   const lcd = add(new PlaneGeometry(0.62, 0.31), new MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: screen.texture, emissiveIntensity: 1.15, roughness: 0.25, metalness: 0 }), 0, 1.24, 0.312);
@@ -103,7 +162,8 @@ function buildDrive(model, disposables) {
   const gd = gland(paint(0x6b7685, 0.45, 0.5));
   gd.position.set(0.5, 0.16, 0.06);
   g.add(gd);
-  return { group: g, screen, led, cableOut: new Vector3(0.6, 0.16, 0.06) };
+  const readout = (str) => { if (shown.readout !== str) { shown.readout = str; screen.repaint(); } };
+  return { group: g, screen, led, readout, cableOut: new Vector3(0.6, 0.16, 0.06) };
 }
 
 function buildMotor(model, disposables) {
@@ -197,7 +257,10 @@ export function buildScene(model) {
     new Vector3((a.x + b.x) / 2, 0.04, Math.max(a.z, b.z) + 0.22),
     new Vector3(b.x - 0.02, 0.06, b.z + 0.04), new Vector3(b.x, (b.y + 0.06) / 2, b.z), b,
   ]);
-  root.add(new Mesh(new TubeGeometry(curve, 80, 0.035, 10, false), rubber()));
+  const cable = new Mesh(new TubeGeometry(curve, 80, 0.035, 10, false), cableMaterial(disposables));
+  root.add(cable);
+  const floor = circuitFloor(disposables);
+  root.add(floor);
 
   // floor: a soft round shadow under each machine (no real-time shadow maps on phones)
   const shadow = softShadow();
@@ -208,34 +271,97 @@ export function buildScene(model) {
     m.userData.shadow = true;
     root.add(m);
   }
-  return { root, drive, motor, disposables };
+  return { root, drive, motor, cable, floor, disposables };
 }
 
 /** @returns {{ dispose(): void, firstFrame: Promise<void>, frames(): number, stats(): object, workStats(): object }} */
 export function mount(canvas, { model, onLost }) {
   const stage = createStage(canvas, { camera: VIEW.start, target: VIEW.look, fov: VIEW.fov, onLost });
-  const { root, drive, motor, disposables } = buildScene(model);
+  const { root, drive, motor, cable, floor, disposables } = buildScene(model);
   stage.scene.add(root);
   const REST = { pos: VIEW.rest, look: VIEW.look };
 
   if (document.fonts?.ready) document.fonts.ready.then(() => { drive.screen.repaint(); motor.plate.repaint(); stage.invalidate(); }).catch(() => {});
 
-  // Intro: glide in while the motor spins up and coasts to a stop (finite; skipped under Reduce Motion
-  // by the gate, which never loads 3D then).
-  stage.warm().then(() => {
-    stage.flyTo(REST.pos, REST.look, 1100);
-    let t = 0;
+  // A run: the drive ramps the motor up (its screen counting the hertz, its light blinking), holds speed
+  // while current runs down the cable and the board under it glows, then ramps down and stops. Finite,
+  // and never shown under Reduce Motion (the gate never loads 3D then).
+  const target = parseFloat(model.readout) || 60;
+  const showsHz = /Hz$/.test(model.readout);
+  const ledMat = drive.led.material, ledOn = ledMat.emissiveIntensity;
+  const cableTex = cable.material.emissiveMap;
+  const RUN = { up: 1.6, hold: 3.4, down: 2.4 };
+  let running = false;
+  function run() {
+    if (running) return;
+    running = true;
+    let t = 0, lcdAt = -1;
     stage.animate((dt) => {
       t += dt;
-      const speed = t < 0.6 ? t / 0.6 : Math.max(0, 1 - (t - 0.6) / 1.9);
-      motor.shaft.rotation.x += dt * 26 * speed;
-      return t < 2.5;
+      const { up, hold, down } = RUN;
+      const k = t < up ? t / up : t < up + hold ? 1 : Math.max(0, 1 - (t - up - hold) / down);
+      const speed = k * k * (3 - 2 * k); // an S-curve, like a drive's ramp
+      motor.shaft.rotation.x += dt * 30 * speed;
+      cableTex.offset.x -= dt * 2.2 * speed;
+      cable.material.emissiveIntensity = 1.6 * speed;
+      floor.material.opacity = 0.32 + 0.5 * speed;
+      // the light blinks while the drive ramps, and is steady at speed
+      if (ledOn) ledMat.emissiveIntensity = k > 0 && k < 1 && Math.floor(t * 6) % 2 ? ledOn * 0.25 : ledOn;
+      // the keypad screen counts the output frequency, redrawn a few times a second (not every frame)
+      if (showsHz && t - lcdAt > 0.09) { lcdAt = t; drive.readout(`${(target * speed).toFixed(1)} Hz`); }
+      const more = t < RUN.up + RUN.hold + RUN.down;
+      if (!more) {
+        running = false;
+        ledMat.emissiveIntensity = ledOn; cable.material.emissiveIntensity = 0; floor.material.opacity = 0.32;
+        drive.readout(model.readout);
+      }
+      return more;
     });
+  }
+
+  // Drag sideways to turn the pair (up and down still scrolls the page); it eases back when let go.
+  let drag = null, spring = false;
+  const down = (e) => { if (e.isPrimary !== false) drag = { x: e.clientX, y: e.clientY, at: performance.now(), r: root.rotation.y, moved: false }; };
+  const move = (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 6) return;
+    drag.moved = true;
+    root.rotation.y = Math.max(-0.75, Math.min(0.75, drag.r + dx * 0.008));
+    stage.invalidate();
+  };
+  const up = () => {
+    if (!drag) return;
+    const tap = !drag.moved && performance.now() - drag.at < 400;
+    drag = null;
+    if (tap) { run(); return; }
+    if (spring) return;
+    spring = true;
+    let e = 0; const r0 = root.rotation.y;
+    stage.animate((dt) => {
+      if (drag) { spring = false; return false; }
+      e = Math.min(1, e + dt / 1.1);
+      root.rotation.y = r0 * (1 - (1 - Math.pow(1 - e, 3)));
+      if (e >= 1) spring = false;
+      return e < 1;
+    });
+  };
+  canvas.addEventListener('pointerdown', down);
+  canvas.addEventListener('pointermove', move);
+  canvas.addEventListener('pointerup', up);
+  canvas.addEventListener('pointercancel', up);
+
+  stage.warm().then(() => {
+    stage.flyTo(REST.pos, REST.look, 1400);
+    run();
   });
 
   return {
     firstFrame: stage.firstFrame,
     frames: stage.frames, stats: stage.stats, workStats: stage.workStats,
-    dispose() { stage.dispose(); for (const d of disposables) d.dispose(); },
+    dispose() {
+      for (const [ev, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]]) canvas.removeEventListener(ev, fn);
+      stage.dispose(); for (const d of disposables) d.dispose();
+    },
   };
 }

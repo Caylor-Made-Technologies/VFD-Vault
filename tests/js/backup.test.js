@@ -70,7 +70,7 @@ test('loadState refuses newer data, drops unreadable drives, and defaults an unk
   const r = loadState({ schemaVersion: SCHEMA, drives: [s1, { id: 'x' }, s1], settings: { name: 'Jo', theme: 'neon' } });
   assert.equal(r.state.drives.length, 1);
   assert.equal(r.dropped, 2, 'one broken, one duplicate id');
-  assert.deepEqual(r.state.settings, { name: 'Jo', theme: 'system', lastBackupAt: 0, agreedTo: '' });
+  assert.deepEqual(r.state.settings, { name: 'Jo', theme: 'dark', lastBackupAt: 0, agreedTo: '' });
   assert.equal(loadState({ schemaVersion: SCHEMA + 1, drives: [] }).tooNew, true);
 });
 

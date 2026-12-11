@@ -4,6 +4,7 @@ import { createStore, askToPersist } from './store.js';
 import { loadState, emptyState } from './core/state.js';
 import { h, icon, toast, ErrorState, Button, closeSheets, anySheetDirty } from './ui/dom.js';
 import { disposeHero } from './ui/hero.js';
+import { mountCircuit, mountRipple, refreshCircuit, burst, powerGauge } from './ui/fx.js';
 
 import { VERSION, TERMS_DATE } from './version.js';
 export { VERSION };
@@ -59,8 +60,10 @@ darkQuery?.addEventListener?.('change', () => applyTheme());
 function applyTheme() {
   const pick = app.state.settings.theme;
   const t = pick === 'system' ? (darkQuery && !darkQuery.matches ? 'light' : 'dark') : pick;
+  if (document.documentElement.dataset.theme === t) return;
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'light' ? '#f4f6fa' : '#0b0f14');
+  refreshCircuit(); // the glow on the background board takes the new theme's color
 }
 
 function banner() {
@@ -104,8 +107,20 @@ function withDrive(id, fn) {
 const TABS = [['drives', 'Drives', '#/', 'bolt'], ['new', 'Add drive', '#/new', 'plus'], ['more', 'More', '#/more', 'gear']];
 function renderTabs(active) {
   const nav = document.getElementById('tabs');
-  nav.replaceChildren(...TABS.map(([key, label, href, ico]) => h('a', { href, 'aria-current': key === active ? 'page' : null }, icon(ico, 22), h('span', {}, label))));
+  // Kept in place between screens, so the light under the current tab can slide across.
+  if (nav.children.length !== TABS.length) nav.replaceChildren(...TABS.map(([, label, href, ico]) => h('a', { href }, icon(ico, 22), h('span', {}, label))));
+  TABS.forEach(([key], i) => { const a = nav.children[i]; if (key === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
 }
+
+// A screen whose code is still loading shows a light running along the top bar (only if it takes a moment).
+let loadingTimer = 0;
+function loading(on) {
+  clearTimeout(loadingTimer);
+  if (on) loadingTimer = setTimeout(() => document.documentElement.classList.add('loading'), 140);
+  else document.documentElement.classList.remove('loading');
+}
+/** Each block of a new screen rises in, one after another (none of it under Reduce Motion). */
+function enter(node) { node.classList?.add('enter'); return node; }
 
 let seq = 0;
 let lastHash = location.hash;
@@ -126,7 +141,7 @@ async function render() {
   // stay open so they can be read first; a scanned QR link opens its drive right after.
   if (!agreed() && !/^#\/(privacy|terms|about|licenses)$/.test(hash)) {
     document.getElementById('tabs').replaceChildren();
-    view.replaceChildren(agreeScreen());
+    view.replaceChildren(enter(agreeScreen()));
     document.title = 'Welcome · VFD Vault';
     window.scrollTo(0, 0);
     if (booted) view.querySelector('h1').focus({ preventScroll: true });
@@ -137,9 +152,10 @@ async function render() {
   if (agreed()) renderTabs(tab); else document.getElementById('tabs').replaceChildren();
   try {
     const args = hash.match(ROUTES.find(([re]) => re.test(hash))[0]).slice(1);
-    const screen = await load(...args);
+    loading(true);
+    const screen = await load(...args).finally(() => { if (my === seq) loading(false); });
     if (my !== seq) return;
-    view.replaceChildren(screen.node);
+    view.replaceChildren(enter(screen.node));
     document.title = screen.title ? `${screen.title} · VFD Vault` : 'VFD Vault';
     app.leaveGuard = screen.leaveGuard || null;
     app.isDirty = screen.isDirty || null;
@@ -214,6 +230,8 @@ const agreed = () => app.agreedThisVisit || app.state.settings.agreedTo === TERM
 function agreeScreen() {
   const go = Button({ label: 'Agree and get started', variant: 'primary', block: true, onClick: async () => {
     go.disabled = true;
+    const r = go.getBoundingClientRect?.();
+    if (r) burst(r.left + r.width / 2, r.top + r.height / 2, 8);
     // If the agreement can't be saved (newer data on this phone, or no storage), it holds for this visit.
     // Saved quietly: with no storage (private browsing) the first tap shouldn't raise a save alarm.
     const next = { ...app.state, settings: { ...app.state.settings, agreedTo: TERMS_DATE } };
@@ -223,8 +241,11 @@ function agreeScreen() {
     await render();
   } });
   go.id = 'agree';
+  go.classList.add('btn-cta');
   return h('div', { class: 'stack agree' },
-    h('h1', { tabindex: '-1' }, 'Welcome to VFD Vault'),
+    h('div', { class: 'welcome-art' }, powerGauge()),
+    h('p', { class: 'eyebrow' }, 'Every brand. Offline.'),
+    h('h1', { tabindex: '-1', class: 'hero-title' }, 'Welcome to VFD Vault'),
     h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free, works offline, and your records stay on your phone unless you back them up, export, share, print or copy them.'),
     h('p', { class: 'notice' }, 'VFD Vault is a record-keeping aid. Always check a setting against the drive and its manual before you use it, and follow lockout/tagout.'),
     h('p', {}, 'By tapping Agree and get started, you agree to the ', h('a', { href: '#/terms' }, 'Terms of use'), ', which include a disclaimer of warranties and a $100 limit on liability. See how the ', h('a', { href: '#/privacy' }, 'Privacy policy'), ' handles your data.'),
@@ -239,6 +260,8 @@ async function boot() {
   app.state = r.state;
   app.readOnly = !!r.tooNew;
   applyTheme();
+  mountCircuit();
+  mountRipple();
   banner();
   await render();
   booted = true;

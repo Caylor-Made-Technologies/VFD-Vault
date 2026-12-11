@@ -1,6 +1,7 @@
 // All drives on this phone, grouped by area, with search. The first screen.
 import { searchDrives, groupByArea, currentRevision, lifecycleFlag, checkDue, faultCounts, SERVICE } from '../core/model.js';
 import { h, icon, pill, agoPhrase, plural, EmptyState, Button, toast } from './dom.js';
+import { powerGauge, countUp } from './fx.js';
 import { sampleDrives } from './samples.js';
 import { backupReminder } from './reminders.js';
 
@@ -10,10 +11,10 @@ let lastFilter = 'all';
 // Quick filters over the list. "Needs a look": anything the app is warning about.
 const repeatFault = (d) => faultCounts(d).some((c) => c.count > 1);
 const FILTERS = [
-  ['all', 'All', () => true],
-  ['attention', 'Needs a look', (d) => !!lifecycleFlag(d) || !!checkDue(d)?.due || repeatFault(d)],
-  ['critical', 'Critical', (d) => d.critical],
-  ['check', 'Check due', (d) => !!checkDue(d)?.due],
+  ['all', 'All', () => true, ''],
+  ['attention', 'Needs a look', (d) => !!lifecycleFlag(d) || !!checkDue(d)?.due || repeatFault(d), 'warn'],
+  ['critical', 'Critical', (d) => d.critical, 'alarm'],
+  ['check', 'Check due', (d) => !!checkDue(d)?.due, 'warn'],
 ];
 
 export function listView(app) {
@@ -23,8 +24,9 @@ export function listView(app) {
   if (!drives.length) {
     root.append(
       h('div', { class: 'hero-intro' },
+        h('div', { class: 'welcome-art' }, powerGauge()),
         h('p', { class: 'eyebrow' }, 'Every brand. Offline.'),
-        h('h1', { tabindex: '-1' }, 'Never lose a drive’s settings again'),
+        h('h1', { tabindex: '-1', class: 'hero-title' }, 'Never lose a drive’s settings again'),
         h('p', { class: 'lead' }, 'Write down each VFD’s settings once. VFD Vault keeps every change with who and why, prints a one-page sheet with a QR label for the panel door, and works with no signal.')),
       EmptyState({
         title: 'No drives yet',
@@ -39,6 +41,7 @@ export function listView(app) {
         feature('history', 'Every change kept', 'See what changed, when, who did it and why. Compare any two versions.'),
         feature('print', 'Paper backup and QR label', 'One-page sheet for the panel, with a code that opens the drive here.')),
     );
+    root.querySelector('.state-box .btn-primary')?.classList.add('btn-cta');
     return { title: 'Drives', node: root };
   }
 
@@ -74,12 +77,15 @@ export function listView(app) {
 
   const counts = Object.fromEntries(FILTERS.map(([k, , fn]) => [k, drives.filter(fn).length]));
   if (!counts[lastFilter]) lastFilter = 'all';
-  const chips = FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, label]) => {
-    const b = h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === lastFilter) }, label, h('span', { class: 'count' }, String(counts[k])));
+  const chips = FILTERS.filter(([k]) => k === 'all' || counts[k]).map(([k, label, , tone]) => {
+    // The number is drawn big above its label (CSS), but read as "Critical 2".
+    const n = h('span', { class: 'count' }, String(counts[k]));
+    const b = h('button', { type: 'button', class: 'chip stat', 'data-tone': tone || null, 'aria-pressed': String(k === lastFilter) }, h('span', { class: 'stat-label' }, label), ' ', n);
+    countUp(n, counts[k]);
     b.addEventListener('click', () => { lastFilter = k; for (const c of chips) c.setAttribute('aria-pressed', String(c === b)); draw(); });
     return b;
   });
-  if (chips.length > 1) root.append(h('div', { class: 'chips', role: 'group', 'aria-label': 'Filter drives' }, ...chips));
+  if (chips.length > 1) root.append(h('div', { class: 'chips stats', role: 'group', 'aria-label': 'Filter drives' }, ...chips));
 
   const results = h('div', { class: 'results' });
   const status = h('p', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
@@ -96,7 +102,7 @@ export function listView(app) {
     } else {
       for (const g of groupByArea(found)) {
         results.append(h('h2', { class: 'sec-title' }, g.area || 'No area set', h('span', { class: 'count' }, String(g.drives.length))),
-          h('ul', { class: 'drive-list' }, ...g.drives.map((d) => h('li', {}, row(d)))));
+          h('ul', { class: 'drive-list' }, ...g.drives.map((d, i) => { const li = h('li', {}, row(d)); li.style.setProperty('--i', String(Math.min(i, 8))); return li; })));
       }
     }
     status.textContent = search.value.trim() || lastFilter !== 'all' ? `${plural(found.length, 'drive')} shown` : '';
@@ -125,7 +131,10 @@ function row(d) {
   if (flag === 'alarm') pills.append(pill('Discontinued', 'alarm'));
   if (flag === 'warn') pills.append(pill('End of sale', 'warn'));
   if (flag === 'stale') pills.append(pill('Recheck lifecycle', 'warn'));
-  return h('a', { class: 'drive-row', href: '#/drive/' + d.id },
+  // The light down the row's left edge: red for a discontinued drive, amber for anything to look at.
+  const state = flag === 'alarm' ? 'alarm' : d.service !== 'in-service' ? 'off'
+    : flag || checkDue(d)?.due || faultCounts(d).some((c) => c.count > 1) ? 'warn' : 'ok';
+  return h('a', { class: 'drive-row', href: '#/drive/' + d.id, 'data-state': state },
     h('span', { class: 'row-main' },
       h('span', { class: 'row-tag' }, d.tag),
       h('span', { class: 'row-meta' }, meta),

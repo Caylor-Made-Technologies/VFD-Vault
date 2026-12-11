@@ -44,6 +44,25 @@
   --paper-rule-light: #bbb;
   --paper-head: #eef1f5;
   --paper-ink-print: #000;
+  /* The glowing circuit board behind the app, and the glow on its parts (src/ui/fx.js). */
+  --fx-trace: rgba(86, 140, 240, 0.2);
+  --fx-pad: rgba(110, 166, 255, 0.45);
+  --fx-chip: rgba(61, 139, 255, 0.05);
+  --fx-chip-line: rgba(110, 166, 255, 0.3);
+  --fx-pulse: rgb(130, 182, 255);
+  --fx-blend: lighter;
+  --fx-aurora-1: rgba(30, 111, 255, 0.24);
+  --fx-aurora-2: rgba(0, 190, 255, 0.1);
+  --fx-veil: rgba(11, 15, 20, 0.55);
+  --edge-hi: rgba(255, 255, 255, 0.07);
+  --edge-hi-strong: rgba(255, 255, 255, 0.22);
+  --ripple: rgba(255, 255, 255, 0.22);
+  --ripple-on-accent: rgba(255, 255, 255, 0.35);
+  --sheen: rgba(255, 255, 255, 0.85);
+  --glow-accent: rgba(61, 139, 255, 0.45);
+  --glow-ok: rgba(61, 220, 151, 0.6);
+  --glow-warn: rgba(255, 181, 71, 0.55);
+  --glow-alarm: rgba(255, 107, 107, 0.6);
 }
 
 /* Light theme: status colors and accent text darkened so they keep AA contrast on white. */
@@ -53,6 +72,22 @@
   --ok: #0d7a4c; --ok-soft: rgba(13, 122, 76, 0.1);
   --warn: #8f5600; --warn-soft: rgba(196, 122, 0, 0.12);
   --alarm: #c02626; --alarm-soft: rgba(192, 38, 38, 0.09);
+  --fx-trace: rgba(27, 86, 201, 0.13);
+  --fx-pad: rgba(27, 86, 201, 0.32);
+  --fx-chip: rgba(27, 86, 201, 0.04);
+  --fx-chip-line: rgba(27, 86, 201, 0.22);
+  --fx-pulse: rgb(30, 111, 255);
+  --fx-blend: source-over;
+  --fx-aurora-1: rgba(30, 111, 255, 0.12);
+  --fx-aurora-2: rgba(0, 170, 255, 0.08);
+  --fx-veil: rgba(244, 246, 250, 0.6);
+  --edge-hi: rgba(255, 255, 255, 0.9);
+  --edge-hi-strong: rgba(255, 255, 255, 0.3);
+  --ripple: rgba(27, 86, 201, 0.14);
+  --glow-accent: rgba(27, 86, 201, 0.25);
+  --glow-ok: rgba(13, 122, 76, 0.35);
+  --glow-warn: rgba(196, 122, 0, 0.35);
+  --glow-alarm: rgba(192, 38, 38, 0.35);
 }
 
 [hidden] { display: none !important; }
@@ -81,7 +116,7 @@ p { margin: 0; }
 .brand-name { font-family: var(--font-head); font-weight: 800; letter-spacing: 0.08em; color: var(--text-heading); font-size: var(--text-base); }
 .brand-tag { font-size: var(--text-xs); color: var(--text-muted); letter-spacing: 0.02em; }
 
-.app { max-width: 720px; margin: 0 auto; padding: var(--space-4) var(--space-4) calc(96px + var(--safe-bottom)); }
+.app { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: var(--space-4) var(--space-4) calc(96px + var(--safe-bottom)); }
 #view:focus { outline: none; }
 
 .tabs {
@@ -427,3 +462,174 @@ html:has(.check-bar) { scroll-padding-bottom: 220px; }
 .io-hint { margin: 0; font-size: var(--text-sm); color: var(--text-muted); grid-column: 1 / -1; }
 .notice .btn { margin-left: auto; flex: none; }
 .notice { flex-wrap: wrap; }
+
+
+/* ======================================================================================
+   Motion and light (src/ui/fx.js). Decoration only: nothing here carries meaning that the words and
+   pills don't already give, and all of it stops under Reduce Motion (base.css turns animation off;
+   fx.js draws the board but moves nothing).
+   ====================================================================================== */
+
+/* ---------- the circuit board behind every screen ---------- */
+.fx { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+.fx-board, .fx-pulses { position: absolute; left: 0; top: 0; }
+.fx-lines path { fill: none; stroke: var(--fx-trace); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.fx-pads circle { fill: var(--bg); stroke: var(--fx-pad); stroke-width: 1.5; }
+.fx-chips rect { fill: var(--fx-chip); stroke: var(--fx-chip-line); stroke-width: 1.5; }
+.fx-chips .fx-chip-dot { fill: var(--fx-pad); stroke: none; }
+.fx-aurora {
+  position: absolute; left: -15%; right: -15%; top: -18%; height: 75vh; will-change: transform;
+  background:
+    radial-gradient(55% 48% at 72% 28%, var(--fx-aurora-1), transparent 72%),
+    radial-gradient(45% 40% at 14% 44%, var(--fx-aurora-2), transparent 72%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fx-live .fx-aurora { animation: aurora 16s ease-in-out infinite alternate; }
+}
+@keyframes aurora { to { transform: translate3d(-7%, 5%, 0) scale(1.1); } }
+@media print { .fx { display: none; } }
+
+/* ---------- surfaces: lit from above, so they sit on the board ---------- */
+.card, .drive-row, .feature, .chip, .none-found {
+  background-image: linear-gradient(180deg, var(--edge-hi), transparent 42px);
+}
+.card, .drive-row { box-shadow: var(--elev-1), inset 0 1px 0 var(--edge-hi); }
+.sec-title::after { content: ""; flex: 1; height: 1px; margin-left: var(--space-1); background: linear-gradient(90deg, var(--fx-pad), transparent); }
+.appbar { border-bottom-color: transparent; box-shadow: 0 1px 0 var(--border), 0 8px 24px var(--fx-veil); }
+.brand .mark { filter: drop-shadow(0 0 6px var(--glow-accent)); }
+
+/* ---------- screens arrive: each block rises in, one after another ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .enter > * { animation: rise var(--dur-slow) var(--ease) both; }
+  .enter > :nth-child(2) { animation-delay: 45ms; }
+  .enter > :nth-child(3) { animation-delay: 90ms; }
+  .enter > :nth-child(4) { animation-delay: 135ms; }
+  .enter > :nth-child(5) { animation-delay: 180ms; }
+  .enter > :nth-child(6) { animation-delay: 225ms; }
+  .enter > :nth-child(n + 7) { animation-delay: 270ms; }
+  .enter .drive-list > li { animation: rise var(--dur-slow) var(--ease) both; animation-delay: calc(200ms + var(--i, 0) * 50ms); }
+}
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+
+/* While a screen's code loads (a slow phone, a first visit), a light runs along the bottom of the bar. */
+.appbar::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; opacity: 0; background: linear-gradient(90deg, transparent, var(--accent), transparent); background-size: 40% 100%; background-repeat: no-repeat; transition: opacity var(--dur); }
+.loading .appbar::after { opacity: 1; animation: scan 900ms linear infinite; }
+@keyframes scan { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* ---------- touch: a ring of light from the finger ---------- */
+.btn, .drive-row, .chip, .tabs a, .stat { --rx: 50%; --ry: 50%; position: relative; overflow: hidden; }
+.rippling::after {
+  content: ""; position: absolute; left: var(--rx); top: var(--ry); width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; background: var(--ripple); pointer-events: none; animation: ripple 560ms var(--ease) forwards;
+}
+.btn-primary.rippling::after { background: var(--ripple-on-accent); }
+@keyframes ripple { from { transform: scale(0); opacity: 1; } to { transform: scale(36); opacity: 0; } }
+
+/* ---------- buttons ---------- */
+.btn-primary { box-shadow: 0 0 0 1px var(--glow-accent), 0 8px 24px var(--glow-accent), inset 0 1px 0 var(--edge-hi-strong); }
+.btn-primary:hover { box-shadow: 0 0 0 1px var(--accent), 0 10px 30px var(--glow-accent), inset 0 1px 0 var(--edge-hi-strong); }
+
+/* The one big call to action: a light runs around its edge. */
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.btn-cta {
+  min-height: 56px; font-size: var(--text-lg); border: 2px solid transparent;
+  background:
+    linear-gradient(var(--accent-strong), var(--accent-strong)) padding-box,
+    conic-gradient(from var(--spin), transparent 0 55%, var(--accent) 70%, var(--sheen) 78%, var(--accent) 86%, transparent 100%) border-box;
+}
+@media (prefers-reduced-motion: no-preference) { .btn-cta { animation: spin 3.2s linear infinite; } }
+@keyframes spin { to { --spin: 360deg; } }
+
+/* ---------- bottom tabs: the light grows under the screen you're on ---------- */
+.tabs { box-shadow: 0 -1px 0 var(--border), 0 -10px 30px var(--fx-veil); border-top-color: transparent; }
+.tabs a::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent); box-shadow: 0 0 14px var(--glow-accent); transform: scaleX(0); opacity: 0; transition: transform var(--dur-slow) var(--ease-spring), opacity var(--dur); }
+.tabs a[aria-current='page']::before { transform: scaleX(1); opacity: 1; }
+.tabs a[aria-current='page'] svg { filter: drop-shadow(0 0 8px var(--glow-accent)); }
+@media (prefers-reduced-motion: no-preference) { .tabs a[aria-current='page'] svg { animation: pop var(--dur-slow) var(--ease-spring); } }
+@keyframes pop { 40% { transform: scale(1.22) translateY(-2px); } }
+
+/* ---------- toast ---------- */
+#toast { background: var(--surface-raised); color: var(--text-heading); border: 1px solid var(--accent); box-shadow: var(--elev-3), 0 0 24px var(--glow-accent); }
+#toast[data-tone='alarm'] { border-color: var(--alarm); box-shadow: var(--elev-3), 0 0 24px var(--glow-alarm); }
+#toast[data-tone='warn'] { border-color: var(--warn); }
+
+/* ---------- welcome and empty home: the drive powers up ---------- */
+.agree, .hero-intro { text-align: left; }
+.welcome-art { display: grid; place-items: center; padding: var(--space-2) 0 var(--space-1); }
+.hero-title { font-size: clamp(1.9rem, 8vw, 2.6rem); line-height: 1.08; letter-spacing: -0.02em; text-wrap: balance; }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-title {
+    background: linear-gradient(100deg, var(--text-heading) 35%, var(--accent-text) 50%, var(--text-heading) 65%) 0 0 / 260% 100%;
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shine 2.8s var(--ease) 0.5s both;
+  }
+}
+@media (forced-colors: active) { .hero-title { background: none; color: CanvasText; } }
+@keyframes shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+.gauge { position: relative; width: min(220px, 62vw); aspect-ratio: 1; }
+.gauge-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.gauge-ticks line { stroke: var(--fx-pad); stroke-width: 1.5; }
+.gauge-ticks line.long { stroke: var(--accent-text); stroke-width: 2; }
+.gauge-track { fill: none; stroke: var(--border); stroke-width: 8; }
+.gauge-arc { fill: none; stroke: var(--accent); stroke-width: 8; stroke-linecap: round; filter: drop-shadow(0 0 6px var(--accent)); }
+.gauge-spin { fill: none; stroke: var(--fx-chip-line); stroke-width: 1.5; stroke-dasharray: 3 9; transform-origin: 110px 110px; }
+@media (prefers-reduced-motion: no-preference) { .gauge-spin { animation: turn 14s linear infinite; } }
+@keyframes turn { to { transform: rotate(360deg); } }
+.gauge-face { position: absolute; inset: 22%; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: radial-gradient(circle at 50% 35%, var(--surface-raised), var(--surface-sunk)); box-shadow: inset 0 0 0 1px var(--border), inset 0 0 24px var(--glow-accent); }
+.gauge-label { font-size: var(--text-2xs); letter-spacing: 0.18em; color: var(--text-muted); font-weight: 700; }
+.gauge-read { font-family: var(--font-mono); font-size: clamp(1.4rem, 7vw, 1.9rem); font-weight: 700; color: var(--text-heading); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.gauge-unit { font-size: 0.5em; margin-left: 3px; color: var(--accent-text); }
+.gauge-state { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.16em; color: var(--text-muted); }
+.gauge-led { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); transition: background-color var(--dur), box-shadow var(--dur); }
+.at-speed .gauge-led { background: var(--ok); box-shadow: 0 0 10px var(--glow-ok); }
+.at-speed .gauge-run { color: var(--ok); }
+.at-speed .gauge-arc { stroke: var(--accent-text); }
+
+/* ---------- home: the numbers that matter, as big tiles that filter the list ---------- */
+.chips.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+@media (min-width: 560px) { .chips.stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.chip.stat {
+  display: flex; flex-direction: column-reverse; align-items: flex-start; justify-content: center; gap: 0;
+  min-height: 78px; padding: var(--space-2) var(--space-3); border-radius: var(--radius); white-space: normal; text-align: left;
+  transition: border-color var(--dur), box-shadow var(--dur), transform var(--dur-fast) var(--ease);
+}
+.chip.stat:active { transform: scale(var(--press-scale)); }
+.stat .count { all: unset; font-family: var(--font-head); font-size: 1.75rem; font-weight: 800; line-height: 1.1; color: var(--text-heading); font-variant-numeric: tabular-nums; }
+.stat-label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-xs); font-weight: 700; color: var(--text-muted); }
+.stat-label::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--stat-c, var(--accent)); box-shadow: 0 0 8px var(--stat-glow, var(--glow-accent)); }
+.stat[data-tone='warn'] { --stat-c: var(--warn); --stat-glow: var(--glow-warn); }
+.stat[data-tone='alarm'] { --stat-c: var(--alarm); --stat-glow: var(--glow-alarm); }
+.chip.stat[aria-pressed='true'] { background-color: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 0 22px var(--glow-accent); }
+.chip.stat[aria-pressed='true'] .count { color: var(--text-heading); }
+.chip.stat[aria-pressed='true'] .stat-label { color: var(--accent-text); }
+
+/* ---------- drive rows: a status light down the left edge ---------- */
+.drive-row { padding-left: calc(var(--space-4) + 4px); }
+.drive-row::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--row-c, var(--accent)); box-shadow: 0 0 12px var(--row-glow, var(--glow-accent)); }
+.drive-row[data-state='ok'] { --row-c: var(--ok); --row-glow: var(--glow-ok); }
+.drive-row[data-state='warn'] { --row-c: var(--warn); --row-glow: var(--glow-warn); }
+.drive-row[data-state='alarm'] { --row-c: var(--alarm); --row-glow: var(--glow-alarm); }
+.drive-row[data-state='off'] { --row-c: var(--border-strong); --row-glow: transparent; }
+.drive-row:hover { border-color: color-mix(in srgb, var(--row-c, var(--accent)) 55%, var(--border)); }
+@media (hover: hover) { .drive-row:hover { transform: translateY(-1px); } }
+.drive-row > svg { transition: transform var(--dur) var(--ease); }
+.drive-row:hover > svg { transform: translateX(3px); color: var(--accent-text); }
+
+/* ---------- a drive's page: the picture is framed in light ---------- */
+.hero .stage3d { border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); box-shadow: var(--elev-1), 0 0 0 1px var(--glow-accent), 0 18px 48px var(--glow-accent); }
+.hero .stage3d::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; background: linear-gradient(105deg, transparent 40%, var(--edge-hi-strong) 50%, transparent 60%) -100% 0 / 220% 100% no-repeat; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .hero .stage3d::after { animation: sweep 1.6s var(--ease) 0.35s; } }
+@keyframes sweep { 0% { opacity: 1; background-position: 120% 0; } 100% { opacity: 1; background-position: -60% 0; } }
+.hero .stage3d > canvas { cursor: grab; }
+
+/* ---------- checking a drive: a bar that fills as you go ---------- */
+.check-meter { --m-ok: 0%; --m-diff: 0%; display: flex; height: 6px; border-radius: var(--radius-pill); background: var(--surface-sunk); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
+.check-meter span { height: 100%; transition: width var(--dur-slow) var(--ease); }
+.check-meter-ok { width: var(--m-ok); background: var(--ok); box-shadow: 0 0 10px var(--glow-ok); }
+.check-meter-diff { width: var(--m-diff); background: var(--warn); box-shadow: 0 0 10px var(--glow-warn); }
+
+/* Theme changes ease across instead of flashing. */
+@media (prefers-reduced-motion: no-preference) {
+  body, .appbar, .tabs, .card, .drive-row, .chip { transition: background-color var(--dur-slow), border-color var(--dur-slow), color var(--dur-slow); }
+}
