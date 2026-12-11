@@ -33,7 +33,7 @@ npm test        # logic tests + screen tests (jsdom, fake IndexedDB, axe-core ac
 npm run verify  # the one check before any release: built files current, all tests, coverage floor, size budgets
 npm run preview3d -- out.png   # a picture of the 3D scene without a GPU, for checking framing
 ```
-Measured at 1.2.0: 129 tests pass; coverage of data logic, screens and the UI kit 96% of lines, 87% of branches, 92% of functions, and every data-logic file at 95% of lines or more; first screen 42.2 KB gzip; 3D chunk 135.9 KB gzip, 62 draw calls, about 8,200 triangles, and no frames drawn while the view is still. `npm run verify` fails on any failed, cancelled or skipped test.
+Measured at 1.3.0: 145 tests pass; coverage of data logic, screens and the UI kit 96% of lines, 87% of branches, 92% of functions, and every data-logic file at 95% of lines or more; first screen 46.8 KB gzip; 3D chunk 137.3 KB gzip, 63 draw calls, about 8,200 triangles, and no frames drawn while the view is still. `npm run verify` fails on any failed, cancelled or skipped test.
 Add `?3d=1` or `?3d=0` to the URL to force the 3D view or the drawing.
 
 ## Files
