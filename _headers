@@ -1,0 +1,17 @@
+# Cloudflare Pages response headers (GitHub Pages ignores this file). The page's own
+# Content-Security-Policy is in index.html; this adds what only a header can do.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: geolocation=(), microphone=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+
+# Always check for a new version of the start page and the offline worker.
+/
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/src/version.js
+  Cache-Control: no-cache

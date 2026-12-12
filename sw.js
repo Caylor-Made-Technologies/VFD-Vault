@@ -5,7 +5,7 @@
 const VERSION = '1.3.0';
 const CACHE = 'vfd-vault-' + VERSION;
 const FILES = [
-  './', 'index.html', 'app.css', 'ui/caylor-ui.css', 'manifest.webmanifest', 'favicon.ico',
+  './', 'app.css', 'ui/caylor-ui.css', 'manifest.webmanifest', 'favicon.ico',
   'src/app.js', 'src/version.js', 'src/store.js',
   'src/core/backup.js', 'src/core/csv.js', 'src/core/model.js', 'src/core/state.js', 'src/core/templates.js',
   'src/ui/art.js', 'src/ui/dom.js', 'src/ui/drive.js', 'src/ui/editor.js', 'src/ui/form.js', 'src/ui/hero.js',
@@ -31,10 +31,12 @@ self.addEventListener('fetch', (e) => {
 async function respond(req) {
   const cache = await caches.open(CACHE);
   const network = fetch(req).then((res) => {
-    if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+    // A host that redirects (Cloudflare sends index.html on to /) must not leave a redirect in the cache:
+    // a browser refuses to open a page from one.
+    if (res.ok && res.type === 'basic' && !res.redirected) cache.put(req, res.clone());
     return res;
   });
-  const cached = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('index.html') : undefined);
+  const cached = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('./') : undefined);
   if (!cached) return network.catch(() => Response.error());
   // Prefer the network, but never make someone in a basement wait more than a few seconds.
   const timeout = new Promise((resolve) => setTimeout(() => resolve(cached), WAIT_MS));
