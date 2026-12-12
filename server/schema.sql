@@ -50,6 +50,7 @@ create table public.events (
   detail jsonb
 );
 create index events_at_idx on public.events (at desc);
+create index events_license_idx on public.events (license_id);
 
 alter table public.licenses enable row level security;
 alter table public.activations enable row level security;
