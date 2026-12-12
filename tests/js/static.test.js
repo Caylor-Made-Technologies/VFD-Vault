@@ -64,6 +64,13 @@ test('the page keeps a strict CSP and never builds markup from strings', () => {
   }
 });
 
+test('buying can’t open before the server’s public key is built in', async () => {
+  const { LICENSE } = await import('../../src/config.js');
+  // A checkout link with no public key would let a copied token unlock any phone, so the two go together.
+  if (LICENSE.checkout) assert.ok(LICENSE.publicKey && LICENSE.publicKey.kty === 'EC', 'set LICENSE.publicKey before LICENSE.checkout');
+  assert.match(LICENSE.api, /^https:\/\/[a-z0-9]+\.supabase\.co\/functions\/v1\/license$/);
+});
+
 test('nothing published names the tools used to build it', () => {
   const published = walk('.').filter((p) => !/^(node_modules|\.git|tests|scripts|src3d)([\\/]|$)/.test(p) && !['CLAUDE.md', '_config.yml', 'package-lock.json'].includes(p) && !/\.(png|ico|woff2)$/.test(p));
   for (const f of published) assert.doesNotMatch(read(f), /claude|anthropic/i, `${f} mentions a build tool`);

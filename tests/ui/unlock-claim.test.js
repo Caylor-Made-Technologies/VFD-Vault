@@ -11,7 +11,7 @@ const KEY = 'VFDV-7K2M-9QXD-4RTA-8CPF';
 const calls = [];
 let pendingFor = 2;
 const t = await startApp({
-  url: 'https://vfd.test/?3d=0&paywall=on&checkout_id=chk_1234567890#/unlock',
+  url: 'https://vfd.test/?3d=0&paywall=on&checkout_id=chk_1234567890#/', // landed on the list: the app moves to the unlock
   agree: true,
   seed: () => {
     globalThis.fetch = async (url, opts) => {
@@ -30,6 +30,7 @@ test('a buyer coming back is unlocked once the sale arrives, and sees the whole 
   assert.ok(calls.every((c) => c.action === 'claim' && c.checkout === 'chk_1234567890'));
   assert.equal($('.key-text').textContent, KEY, 'shown in full, once, right after buying');
   assert.doesNotMatch(w.location.href, /checkout_id/, 'the checkout id is gone from the address');
+  assert.equal(w.location.search, '?3d=0&paywall=on', 'and nothing else in the address is touched');
   assert.equal(w.__vfd.license.unlocked, true);
   assert.deepEqual(await axe(), []);
 });

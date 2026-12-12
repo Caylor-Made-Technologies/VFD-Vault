@@ -26,14 +26,14 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   // The owner's key page is never kept offline: it always loads fresh from the site.
-  if (req.method !== 'GET' || url.origin !== self.location.origin || /\/admin(\.html|\/)/.test(url.pathname)) return;
+  if (req.method !== 'GET' || url.origin !== self.location.origin || /\/admin(\.html)?(\/|$)/.test(url.pathname)) return;
   e.respondWith(respond(req));
 });
 
 async function respond(req) {
   const cache = await caches.open(CACHE);
   const network = fetch(req).then((res) => {
-    if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+    if (res.ok && res.type === 'basic' && !new URL(req.url).search) cache.put(req, res.clone());
     return res;
   });
   const cached = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('index.html') : undefined);

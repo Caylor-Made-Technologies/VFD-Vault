@@ -16,14 +16,13 @@ async function copy(text, what = 'Key') {
 
 function keyBox(key, { reveal = false } = {}) {
   const text = h('span', { class: 'key-text' }, reveal ? key : maskKey(key));
-  const show = Button({ label: reveal ? 'Hide' : 'Show', size: 'sm', onClick: () => {
+  // One name, "Show key"; whether it's showing is the pressed state, as a toggle button should say it.
+  const show = Button({ label: 'Show key', size: 'sm', onClick: () => {
     const shown = text.textContent === key;
     text.textContent = shown ? maskKey(key) : key;
-    show.lastChild.textContent = shown ? 'Show' : 'Hide';
     show.setAttribute('aria-pressed', String(!shown));
   } });
   show.setAttribute('aria-pressed', String(reveal));
-  show.setAttribute('aria-label', 'Show or hide the full key');
   return h('div', { class: 'key-box' }, text,
     h('div', { class: 'key-actions' }, show, Button({ label: 'Copy key', size: 'sm', variant: 'primary', onClick: () => copy(key) })));
 }
@@ -32,7 +31,7 @@ const contactLine = (lead) => h('p', { class: 'hint' }, lead, ' ', h('a', { href
 
 function unlockedView(app, { fresh = false } = {}) {
   const forget = Button({ label: 'Remove the key from this phone', block: true, onClick: async () => {
-    const yes = await ask({ title: 'Remove the key from this phone?', body: 'Your drives stay. This phone goes back to the free version, which adds up to ' + plural(license.freeDrives, 'drive') + '. Write the key down first: you’ll need it to unlock again. It still counts this phone until we take it off the key for you.', yes: 'Remove key' });
+    const yes = await ask({ title: 'Remove the key from this phone?', body: 'Your drives stay. This phone goes back to the free version, which adds up to ' + plural(license.freeDrives, 'drive') + '. Write the key down first: you’ll need it to unlock again. This phone keeps one of the key’s ' + license.maxPhones + ' phone spots until we free it, so contact us if you need the spot for another phone.', yes: 'Remove key' });
     if (!yes) return;
     license.forget();
     toast('Key removed from this phone');
@@ -54,7 +53,7 @@ export function unlockView(app, { reason } = {}) {
   if (license.unlocked) return { title: 'Unlocked', node: unlockedView(app) };
   const used = license.used(app.state.drives);
   const atLimit = reason === 'limit';
-  const status = h('div', { class: 'unlock-status', role: 'status', 'aria-live': 'polite' });
+  const status = h('div', { class: 'unlock-status', id: 'unlock-status', role: 'status', 'aria-live': 'polite' });
   const say = (text, tone = '') => { status.textContent = text; status.dataset.tone = tone; };
 
   const done = (fresh) => {
@@ -76,18 +75,23 @@ export function unlockView(app, { reason } = {}) {
     h('ul', { class: 'unlock-list' },
       li(`Unlimited drives (free keeps ${license.freeDrives})`),
       li(`Up to ${plural(license.maxPhones, 'phone')} or browsers`),
-      li('Every update to VFD Vault'),
+      li('Updates at no extra cost'),
       li('Works offline once unlocked')),
     buy,
     license.checkout
-      ? h('p', { class: 'hint' }, 'Checkout is by Polar, which takes the payment and any sales tax. You come back here unlocked. Refunds are covered in the ', h('a', { href: '#/terms' }, 'Terms of use'), '.')
+      ? h('p', { class: 'hint' }, 'Checkout by Polar opens in your browser. Polar takes the payment and any sales tax. When it’s done, that page unlocks and shows your key; if you bought from the home-screen app, copy the key there and enter it here. Refunds are covered in the ', h('a', { href: '#/terms' }, 'Terms of use'), '.')
       : h('p', { class: 'hint' }, 'For now, a key from Caylor Made Technologies unlocks it.')));
 
   // ----- key -----
   const keyIn = input({ max: 40, autocapitalize: 'characters', placeholder: 'VFDV-XXXX-XXXX-XXXX-XXXX', autocomplete: 'off' });
   keyIn.setAttribute('enterkeyhint', 'go');
+  keyIn.setAttribute('autocorrect', 'off');
+  keyIn.spellcheck = false;
+  if (license.key) keyIn.value = license.key; // a phone that locked again keeps its key ready to retry
+  keyIn.addEventListener('input', () => keyIn.removeAttribute('aria-invalid'));
   const go = Button({ label: 'Unlock with key', block: true, variant: license.checkout ? 'default' : 'primary' });
-  const form = h('form', { class: 'stack-tight', novalidate: true }, field('Your key', keyIn, { wide: true, hint: 'From your receipt page or from us. Capitals and dashes don’t matter.' }), go);
+  const form = h('form', { class: 'stack-tight', novalidate: true }, field('Your key', keyIn, { wide: true, hint: 'From the page you saw after buying, or from us. Capitals and dashes don’t matter.' }), go);
+  keyIn.setAttribute('aria-describedby', [keyIn.getAttribute('aria-describedby'), 'unlock-status'].filter(Boolean).join(' '));
   go.type = 'submit';
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -105,13 +109,13 @@ export function unlockView(app, { reason } = {}) {
   const root = h('div', { class: 'stack unlock' },
     screenHead({
       title: atLimit ? 'Unlock to add more drives' : 'Unlock VFD Vault',
-      sub: atLimit ? `You’ve used your ${plural(license.freeDrives, 'free drive')}. Everything you’ve saved stays yours, free.` : `Free keeps ${plural(license.freeDrives, 'drive')}; you have ${used}. Unlock once for unlimited.`,
+      sub: atLimit ? `You’ve used your ${plural(license.freeDrives, 'free drive')}. Everything you’ve saved stays yours, free.` : `The free version holds ${plural(license.freeDrives, 'drive')} (samples don’t count). You have ${used}. Unlock once for unlimited.`,
       back: { href: atLimit ? '#/' : '#/more', label: atLimit ? 'All drives' : 'More' } }),
     relocked ? h('p', { class: 'notice notice-warn', role: 'note' }, icon('alert', 18), h('span', {}, relocked)) : null,
     status,
     offer,
     box('unlock-card', h('div', { class: 'stack-tight' }, h('h2', { class: 'sec-title' }, 'Already have a key?'), form)),
-    h('p', { class: 'hint' }, 'Unlocking needs a signal once. It sends only the key, a random number for this phone and its type (like “iPhone, Safari”). See the ', h('a', { href: '#/privacy' }, 'Privacy policy'), '.'),
+    h('p', { class: 'hint' }, 'Unlocking needs a signal once. It sends only the key (or, right after buying, the checkout number), a random number for this phone and its type (like “iPhone, Safari”). See the ', h('a', { href: '#/privacy' }, 'Privacy policy'), '.'),
     contactLine('Questions? Contact us at'));
   root.classList.add('paywall');
 
@@ -137,9 +141,11 @@ export function unlockView(app, { reason } = {}) {
   return { title: 'Unlock', node: root, after };
 }
 
-function clearCheckout() {
-  const hash = location.hash.split('?')[0] || '#/unlock';
-  history.replaceState(null, '', location.pathname + hash);
+/** Take only the checkout id out of the address (search and hash); anything else in it stays. */
+export function clearCheckout() {
+  const drop = (q) => { const p = new URLSearchParams(q); p.delete('checkout_id'); const s = p.toString(); return s ? '?' + s : ''; };
+  const [path, q = ''] = location.hash.split('?');
+  history.replaceState(null, '', location.pathname + drop(location.search) + (path || '#/unlock') + drop(q));
 }
 
 const box = (cls, ...kids) => { const c = Card({ glow: cls.includes('is-on') }, ...kids); c.classList.add(...cls.split(' ')); return c; };

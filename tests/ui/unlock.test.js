@@ -37,7 +37,7 @@ test('before the limit, Add drive is the form and the list counts the free drive
 test('at three real drives, Add drive shows the unlock instead, and nothing saved is locked', async () => {
   await app.commit({ ...app.state, drives: [...app.state.drives, add('VFD-3')] });
   await go('#/');
-  assert.match($('.notice-accent').textContent, /used your 3 free drives/);
+  assert.match($('.notice-accent').textContent, /adds up to 3 drives\. Your 3 drives stay yours and are never locked/);
   assert.ok($('.notice-accent a[href="#/unlock"]'));
   await go('#/new');
   assert.equal($('h1').textContent, 'Unlock to add more drives');
@@ -86,9 +86,13 @@ test('a good key unlocks this phone, shows the key, and lifts the limit', async 
   assert.equal(typeof sent.label, 'string');
   assert.deepEqual(Object.keys(sent).sort(), ['action', 'device', 'key', 'label'], 'nothing else is sent');
   assert.equal($('.key-text').textContent, 'VFDV-••••-••••-••••-8CPF', 'masked until asked');
-  byText('button', 'Show').click();
+  const toggle = byText('button', 'Show key');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  toggle.click();
   assert.equal($('.key-text').textContent, KEY);
-  byText('button', 'Hide').click();
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+  toggle.click();
+  assert.equal($('.key-text').textContent, 'VFDV-••••-••••-••••-8CPF');
   byText('button', 'Copy key').click();
   await settle();
   assert.equal(w.copied, KEY);

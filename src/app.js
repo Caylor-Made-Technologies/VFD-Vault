@@ -8,6 +8,9 @@ import { mountCircuit, mountRipple, refreshCircuit, burst, powerGauge } from './
 
 import { VERSION, TERMS_DATE } from './version.js';
 import { license } from './license.js';
+import { LICENSE } from './config.js';
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export { VERSION };
 
 const store = createStore();
@@ -255,7 +258,7 @@ function agreeScreen() {
     h('div', { class: 'welcome-art' }, powerGauge()),
     h('p', { class: 'eyebrow' }, 'Every brand. Offline.'),
     h('h1', { tabindex: '-1', class: 'hero-title' }, 'Welcome to VFD Vault'),
-    h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free for up to three drives, works offline, and your records stay on your phone unless you back them up, export, share, print or copy them.'),
+    h('p', {}, `Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free for up to ${WORDS[LICENSE.freeDrives] || LICENSE.freeDrives} drives, works offline, and your records stay on your phone unless you back them up, export, share, print or copy them.`),
     h('p', { class: 'notice' }, 'VFD Vault is a record-keeping aid. Always check a setting against the drive and its manual before you use it, and follow lockout/tagout.'),
     h('p', {}, 'By tapping Agree and get started, you agree to the ', h('a', { href: '#/terms' }, 'Terms of use'), ', which include a disclaimer of warranties and a $100 limit on liability. See how the ', h('a', { href: '#/privacy' }, 'Privacy policy'), ' handles your data.'),
     go);
@@ -271,7 +274,13 @@ async function boot() {
   await license.start().catch(() => {});
   // A quiet check that unlocks or locks this phone redraws the list or More, which show it. The unlock
   // screen updates itself, and no screen being typed in is ever redrawn.
-  license.onChange(() => { if (booted && /^(#\/?)?$|^#\/more$/.test(location.hash)) render(); });
+  license.onChange((source) => {
+    if (!booted || source !== 'check' || !/^(#\/?)?$|^#\/(more|new)$|^#\/unlock(\?.*)?$/.test(location.hash)) return;
+    const typing = document.activeElement?.matches?.('input, textarea, select, [contenteditable="true"]');
+    if (!typing && !app.isDirty?.()) render();
+  });
+  // Back from the checkout with the id in the address but not on the unlock screen: go there to finish.
+  if (/[?&]checkout_id=/.test(location.search) && !/^#\/unlock/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#/unlock');
   applyTheme();
   mountCircuit();
   mountRipple();

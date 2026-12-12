@@ -31,16 +31,9 @@ Deno.serve(async (req) => {
   try {
     switch (body.action) {
       case 'stats': {
-        const { data } = await db().from('licenses').select('status, source, amount_cents');
-        const rows = data || [];
-        return json({ ok: true, stats: {
-          total: rows.length,
-          sales: rows.filter((r) => r.source === 'sale').length,
-          made: rows.filter((r) => r.source === 'admin').length,
-          active: rows.filter((r) => r.status === 'active').length,
-          off: rows.filter((r) => r.status !== 'active').length,
-          revenue_cents: rows.filter((r) => r.source === 'sale' && r.status !== 'refunded').reduce((n, r) => n + (r.amount_cents || 0), 0),
-        } });
+        const { data, error } = await db().rpc('license_stats');
+        if (error) throw error;
+        return json({ ok: true, stats: data });
       }
       case 'list': {
         const limit = int(body.limit, 1, 200, 50), offset = int(body.offset, 0, 100000, 0);

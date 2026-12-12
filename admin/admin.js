@@ -23,7 +23,7 @@ const keep = (s) => { session = s; try { if (s) sessionStorage.setItem(SLOT, JSO
 async function auth(path, body) {
   const res = await fetch(`${BASE}/auth/v1/${path}`, { method: 'POST', headers: { apikey: PUBLISHABLE, 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'omit' });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(out.msg || out.error_description || out.message || 'Sign-in failed');
+  if (!res.ok) throw Object.assign(new Error(out.msg || out.error_description || out.message || 'Sign-in failed'), { rejected: true });
   return out;
 }
 const fromAuth = (r) => ({ access: r.access_token, refresh: r.refresh_token, until: Date.now() + (r.expires_in || 3600) * 1000 - 60e3, email: r.user?.email || '' });
@@ -31,12 +31,14 @@ const fromAuth = (r) => ({ access: r.access_token, refresh: r.refresh_token, unt
 async function token() {
   if (!session) return null;
   if (Date.now() < session.until) return session.access;
-  try { keep(fromAuth(await auth('token?grant_type=refresh_token', { refresh_token: session.refresh }))); return session.access; } catch { keep(null); return null; }
+  // Only the server saying no ends the sign-in; no connection just fails this try.
+  try { keep(fromAuth(await auth('token?grant_type=refresh_token', { refresh_token: session.refresh }))); return session.access; } catch (e) { if (!e.rejected) throw e; keep(null); return null; }
 }
 
 /** Ask the owner-only server. Resolves its answer; a lapsed sign-in goes back to the sign-in screen. */
 async function api(action, extra = {}) {
-  const jwt = await token();
+  let jwt;
+  try { jwt = await token(); } catch { toast('No connection to the key server. Try again.', 'alarm'); throw new Error('offline'); }
   if (!jwt) { signInScreen('Please sign in again.'); throw new Error('signed out'); }
   let res;
   try {

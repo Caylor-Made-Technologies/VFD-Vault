@@ -76,8 +76,14 @@ export function formView(app, drive) {
     saving = true;
     const now = Date.now();
     // The free limit, checked again at save (another tab may have added a drive meanwhile).
-    if (!editing && !license.canAdd(app.state.drives)) { saving = false; app.go('#/new'); return; }
-    const next = editing ? updateDetails(app.state.drives.find((x) => x.id === drive.id) || drive, values(), now) : newDrive(values(), now);
+    if (!editing && !license.canAdd(app.state.drives)) {
+      saving = false;
+      error.textContent = `The free version adds up to ${license.freeDrives} drives, and another one was just added. Your typing is still here: unlock VFD Vault from More to save it.`;
+      return;
+    }
+    let next = editing ? updateDetails(app.state.drives.find((x) => x.id === drive.id) || drive, values(), now) : newDrive(values(), now);
+    // A sample whose details you change becomes your own drive (and counts like one).
+    if (next && editing && next.sample && JSON.stringify(values()) !== start) next = { ...next, sample: false };
     if (!next) { saving = false; error.textContent = 'That drive couldn’t be saved. Check the tag.'; return; }
     const ok = await app.putDrive(next);
     saving = false;

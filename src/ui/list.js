@@ -79,10 +79,10 @@ export function listView(app) {
     const used = license.used(drives);
     if (used >= license.freeDrives) {
       root.append(h('div', { class: 'notice notice-accent' }, icon('bolt', 18),
-        h('span', {}, `You’ve used your ${license.freeDrives} free drives. Everything here stays yours; unlock once to add more.`),
+        h('span', {}, `The free version adds up to ${license.freeDrives} drives. Your ${used} drives stay yours and are never locked; unlock once to add more.`),
         Button({ label: `Unlock for ${license.price}`, href: '#/unlock' })));
     } else if (used) {
-      root.append(h('p', { class: 'muted small free-left' }, `${used} of ${license.freeDrives} free drives used. `, h('a', { href: '#/unlock' }, 'Unlock unlimited')));
+      root.append(h('div', { class: 'muted small free-left' }, h('span', {}, `${used} of ${license.freeDrives} free drives used.`), Button({ label: 'Unlock unlimited', size: 'sm', href: '#/unlock' })));
     }
   }
 

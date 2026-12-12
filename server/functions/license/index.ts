@@ -14,18 +14,12 @@ type License = { id: string; key: string; status: string; max_devices: number };
 
 async function unlock(lic: License, device: string, label: string | null, mayAdd: boolean) {
   if (lic.status !== 'active') return json({ ok: false, status: lic.status === 'refunded' ? 'refunded' : 'disabled' });
-  const { data: acts } = await db().from('activations').select('id, device_id').eq('license_id', lic.id);
-  const mine = acts?.find((a) => a.device_id === device);
-  if (mine) {
-    await db().from('activations').update({ last_seen: new Date().toISOString() }).eq('id', mine.id);
-  } else {
-    if (!mayAdd) return json({ ok: false, status: 'device_removed' });
-    if ((acts?.length ?? 0) >= lic.max_devices) return json({ ok: false, status: 'device_limit', limit: lic.max_devices });
-    const { error } = await db().from('activations').insert({ license_id: lic.id, device_id: device, label });
-    // Two taps at once on the same phone: the second insert hits the unique pair, which is fine.
-    if (error && error.code !== '23505') throw error;
-    await logEvent('activated', lic.id, { label });
-  }
+  // One database step with the key locked, so phones unlocking at the same moment can't pass the limit.
+  const { data: result, error } = await db().rpc('activate_device', { p_license: lic.id, p_device: device, p_label: label, p_may_add: mayAdd });
+  if (error) throw error;
+  if (result === 'device_limit') return json({ ok: false, status: 'device_limit', limit: lic.max_devices });
+  if (result === 'refunded' || result === 'disabled' || result === 'device_removed' || result === 'not_found') return json({ ok: false, status: result });
+  if (result === 'added') await logEvent('activated', lic.id, { label });
   const token = await signToken({ v: 1, l: lic.id, d: device, k: lic.key.slice(-4), t: Math.floor(Date.now() / 1000) });
   return json({ ok: true, status: 'active', key: lic.key, token, devices: lic.max_devices });
 }
