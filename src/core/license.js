@@ -78,7 +78,7 @@ export const SERVER_SAYS = {
   refunded: 'That purchase was refunded, so its key no longer unlocks.',
   device_limit: 'That key is already used on its limit of phones. Contact us to move it to this one.',
   device_removed: 'This phone was taken off that key. Enter the key again to add it back.',
-  pending: 'Your payment went through. The unlock is on its way: this usually takes a few seconds.',
+  pending: 'Checking your purchase. This usually takes a few seconds.',
   offline: 'No signal. Unlocking needs a connection once; after that it works offline.',
   error: 'The unlock service had a problem. Try again in a minute.',
 };

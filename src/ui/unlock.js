@@ -133,7 +133,7 @@ export function unlockView(app, { reason } = {}) {
     }
     if (!root.isConnected) return;
     status.classList.remove('working');
-    status.replaceChildren(h('span', {}, 'Your payment went through, but the unlock hasn’t arrived yet. '),
+    status.replaceChildren(h('span', {}, 'The store hasn’t confirmed the purchase yet. If you paid, it can take a minute. '),
       Button({ label: 'Try again', size: 'sm', onClick: () => app.go(location.hash) }));
     status.dataset.tone = 'warn';
   } : null;
