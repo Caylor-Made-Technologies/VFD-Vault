@@ -11,3 +11,5 @@ exclude:
   - caylor-ui/react/
   - caylor-ui/README.md
   - caylor-ui/VERSION
+  - server/
+  - .github/

@@ -24,7 +24,9 @@ self.addEventListener('activate', (e) => e.waitUntil(
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  // The owner's key page is never kept offline: it always loads fresh from the site.
+  if (req.method !== 'GET' || url.origin !== self.location.origin || /\/admin(\.html|\/)/.test(url.pathname)) return;
   e.respondWith(respond(req));
 });
 

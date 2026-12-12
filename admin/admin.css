@@ -1,0 +1,18 @@
+/* The owner's key page. Same look as the app (caylor-ui and app.css); only its own layout here. */
+.admin .app { padding-bottom: var(--space-6); }
+.admin-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2); }
+.admin-stat { display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--elev-1); }
+.admin-stat strong { font-family: var(--font-head); font-size: 1.6rem; font-weight: 800; color: var(--text-heading); text-shadow: 0 0 18px var(--glow-accent); font-variant-numeric: tabular-nums; }
+.admin-stat span { font-size: var(--text-xs); font-weight: 700; color: var(--text-muted); }
+.admin-tools { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); align-items: end; }
+.admin-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.admin-key { display: grid; gap: var(--space-2); }
+.admin-key[data-status='disabled'], .admin-key[data-status='refunded'] { opacity: 0.8; }
+.admin-key-head { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; }
+.admin-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); color: var(--text-body); }
+.admin-phones { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.admin-phones li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunk); font-size: var(--text-sm); }
+.admin-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.admin-new-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.admin-new-keys .key-box { padding: var(--space-2) var(--space-3); }
+.admin-signin { max-width: 440px; }

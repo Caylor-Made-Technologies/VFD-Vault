@@ -1,0 +1,17 @@
+# The license server's free database pauses after a week with no use. A tiny daily request keeps it
+# awake so keys always work. It sends no key and touches no data.
+name: Keep the license server awake
+on:
+  schedule:
+    - cron: '17 14 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping
+        run: |
+          curl -fsS --max-time 30 -X POST -H 'Content-Type: application/json' -d '{"action":"ping"}' \
+            https://jtpkrjwyuxuiebocknpt.supabase.co/functions/v1/license
