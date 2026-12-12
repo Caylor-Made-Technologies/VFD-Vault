@@ -2,6 +2,7 @@
 // project's legal notes, and says on the page that an attorney has not reviewed it yet.
 import { h, Card, screenHead } from './dom.js';
 import { VERSION, TERMS_DATE } from '../version.js';
+import { LICENSE } from '../config.js';
 
 export const BUSINESS = {
   name: 'Caylor Made Technologies',
@@ -10,7 +11,7 @@ export const BUSINESS = {
   phoneLink: '+18067051950',
   email: 'jonathoncaylor2@gmail.com',
 };
-const UPDATED = 'December 11, 2026';
+const UPDATED = 'December 12, 2026';
 
 const p = (...kids) => h('p', {}, ...kids);
 const ul = (...items) => h('ul', {}, ...items.map((t) => h('li', {}, t)));
@@ -45,6 +46,7 @@ const PAGES = {
     body: () => [
       p('VFD Vault keeps the settings of every variable frequency drive in one place, whatever the brand: what each drive is set to now, every change before that, who made it and why, plus its wiring, its faults and each check against the drive. Print a sheet with the current settings and a QR code, and tape it inside the panel door. Scanning the code opens the drive on any phone that has it saved. On iPhone, if you saved it in the home-screen app, open the app and search the tag.'),
       p('It works offline, and everything stays on your phone unless you back it up, export, share, print or copy it. There is no account and nothing to sign up for.'),
+      p(`It’s free for up to ${LICENSE.freeDrives} drives (sample drives don’t count). A one-time unlock adds unlimited drives on up to ${LICENSE.maxPhones} phones or browsers.`),
       h2('What it is not'),
       p('VFD Vault is a record-keeping aid. It is not manufacturer documentation, and it does not read from or write to a drive. The starter parameter lists are common settings to get you going; always check a drive’s own manual and nameplate before you change anything, and follow your site’s lockout/tagout procedure.'),
       p('Drive brand and model names (Allen-Bradley, PowerFlex, ABB, Yaskawa, Danfoss, Invertek and others) belong to their owners and are used only to describe which drive a record is for. VFD Vault is not made by, sponsored by or affiliated with any drive maker.'),
@@ -65,14 +67,15 @@ const PAGES = {
     body: () => [
       draft(),
       p(`Effective and last updated: ${UPDATED}`),
-      p(`This policy explains how VFD Vault, a free app from ${BUSINESS.name} of ${BUSINESS.city} (“we” or “us”), handles information.`),
+      p(`This policy explains how VFD Vault, an app from ${BUSINESS.name} of ${BUSINESS.city} (“we” or “us”), handles information.`),
       h2('The short version'),
-      p('Everything you put in VFD Vault stays on your phone unless you back it up, export, share, print or copy it. We have no server that receives your drives, settings, notes or photos. There is no account, and there are no ads, analytics, cookies or trackers. We don’t sell or share personal information, and we don’t use it for targeted advertising.'),
+      p('Everything you put in VFD Vault stays on your phone unless you back it up, export, share, print or copy it. We have no server that receives your drives, settings, notes or photos. There is no account, and there are no ads, analytics, cookies or trackers. We don’t sell or share personal information, and we don’t use it for targeted advertising. If you buy the unlock, a small amount of information goes to our unlock service and to the store that takes your payment, as described below.'),
       h2('What the app keeps on your phone'),
       ul('Drive records you type in: tags, areas, nameplate details, settings and their history, the reasons for changes, wiring and terminal notes, faults, the results of each check against a drive, and your notes.',
         'Names you type, such as who changed a setting or who checked a drive. If you type a coworker’s name, it stays on your phone too.',
         'Photos you take or pick. They are shrunk and re-saved on your phone, which also removes hidden location data from the picture. Photos that come in from a backup file are kept as they are.',
         'A few app settings: your name, if you enter one, your theme, the date of your last backup, the date you agreed to these terms, and a short-lived note the app uses to reload itself once after an update.',
+        'If you unlock the app: your key, a random number that names this phone or browser (not you), and the unlock service’s signed note that this phone is unlocked. These stay on the phone and are not in your backups.',
         'The app’s own files, so it opens without a signal.'),
       p('All of this lives in your browser’s storage for this site on this device. The app asks your browser to keep it from being cleared to free up space. None of it is sent to us.'),
       h2('What leaves your phone, and only when you choose'),
@@ -81,6 +84,11 @@ const PAGES = {
         'Settings you copy to paste into a text or email, including who saved them. Copied text sits on your phone’s clipboard, where other apps you use may be able to read it.',
         'Printed sheets and labels. A sheet shows the drive’s settings, who saved them and why, its notes, wiring, serial number and firmware. The QR code holds a link to the app and the drive’s ID, not its settings. Someone who scans it sees the drive only if it’s saved on their own phone.'),
       p('Backups and shared files are ordinary, unencrypted files. Where they go next (email, a shared drive, a USB stick) is up to you, so treat them like any other work file.'),
+      h2('If you buy or enter a key'),
+      p('Payment is taken by Polar Software, Inc. (Polar), which sells VFD Vault to you as the merchant of record and handles the payment, receipts and any sales tax. Polar collects what it needs to do that, such as your name, email address, billing country and payment details, under its own privacy policy. We never see your card number.'),
+      p('Polar tells our unlock service about each sale: an order number, the email address you gave Polar, the amount and currency, and later any refund. Our unlock service makes your key and keeps that information with it, so we can find your key if you lose it, honor refunds, and keep records the law requires.'),
+      p('When you unlock a phone, and about once a month after that when the app is open with a signal, the app sends our unlock service your key, the random number for this phone, and its type (like “iPhone, Safari”). The service keeps which phones use each key and when each was last seen, so a key works on up to ' + LICENSE.maxPhones + ' of them. Our unlock service runs on Supabase, Inc., in the United States. Like any website, it receives your IP address with each request; Supabase may log it for a short time for security, and we don’t store it with your key. Nothing about your drives is ever sent.'),
+      p('We keep sale records as long as the law requires for tax and accounting, and phone records while the key is in use. To see, correct or delete what we hold about your purchase, contact us. Deleting it turns off the key.'),
       h2('The web host'),
       p('VFD Vault is served by GitHub Pages, run by GitHub, Inc. When your phone downloads the app, GitHub receives the same technical details as with any website, such as your IP address, browser type and the time of the visit, and handles them under the GitHub Privacy Statement. The app runs from your phone, but whenever it’s open with a signal, your phone downloads fresh copies of the app’s files from GitHub and checks for a newer version. The drive ID in a QR link is never sent to GitHub. We don’t add any analytics or tracking of our own.'),
       h2('Tracking and “Do Not Track”'),
@@ -89,7 +97,7 @@ const PAGES = {
       ul('See and change any record on the drive’s page.',
         'Delete one drive from its page, or everything from More › Delete everything on this phone. That also clears your name and backup date; your theme and the date you agreed to these terms stay.',
         'Clearing this site’s data in your browser deletes it all. Removing the app from your home screen may not, depending on the phone.'),
-      p('Because the app never sends us your data, we hold nothing about you from it to show, correct or delete. If you’d like to ask us anyway, call or email and we’ll answer within 45 days. If you don’t like our answer, reply and ask us to look again.'),
+      p('The app never sends us your drives or records, so apart from a purchase we hold nothing about you to show, correct or delete. To ask about a purchase, or to ask anyway, call or email and we’ll answer within 45 days. If you don’t like our answer, reply and ask us to look again.'),
       h2('If you contact us'),
       p('If you call, text or email us, we get your phone number or email address and whatever you send. We use it only to answer you, and we don’t sell or share it.'),
       h2('Keeping it safe'),
@@ -99,7 +107,7 @@ const PAGES = {
       h2('Where it’s meant to be used'),
       p('VFD Vault is made in Texas for use in the United States. If you use it somewhere else, your data still stays on your phone.'),
       h2('Changes'),
-      p('If this policy changes in a way that matters, the app will show the new version and ask you to agree again before you keep using it. If the app ever starts sending data anywhere, it will tell you and ask you to agree before it sends anything.'),
+      p('If this policy changes in a way that matters, the app will show the new version and ask you to agree again before you keep using it. If the app ever starts sending anything beyond what this policy describes, it will tell you and ask you to agree before it sends it.'),
       contact(),
     ],
   },
@@ -119,9 +127,15 @@ const PAGES = {
       h2('3. Your records and backups'),
       p('Your records are yours, and you are responsible for what you type and share, including other people’s names and photos. They live only on your phone, so keep backups. We can’t recover records if the phone or its browser data is lost. Our Privacy policy explains how the app handles them.'),
       h2('4. Using the app'),
-      p('You may use VFD Vault free of charge for yourself or your work. Please don’t try to break it, overload its host, or pass it off as your own. We may change the app, add or remove features, or stop offering it. Records already on your phone stay there.'),
-      h2('5. Price'),
-      p('VFD Vault is free. We don’t take payment inside the app. If we ever offer a paid version, its price and refund terms will be shown before you pay.'),
+      p(`The free version keeps up to ${LICENSE.freeDrives} drives (sample drives don’t count), for yourself or your work. Please don’t try to break the app or its unlock, overload its host or unlock service, or pass it off as your own. We may change the app, add or remove features, or stop offering it. Records already on your phone stay there.`),
+      h2('5. The paid unlock'),
+      ul(`The unlock is a one-time purchase (${LICENSE.price} in US dollars unless the checkout shows otherwise). It is not a subscription and never renews. The price at checkout, with any tax, is what you pay.`,
+        'Polar Software, Inc. sells the unlock to you as the merchant of record. Polar’s own terms apply to the payment itself.',
+        `It gives you a personal license to use VFD Vault with unlimited drives on up to ${LICENSE.maxPhones} phones or browsers that you use. If you buy it for work, it covers the person who uses it, not a whole team. To move it to a new phone, contact us.`,
+        'Keep your key to yourself. We may turn off a key that is shared publicly, bought with a stolen card, refunded, or charged back.',
+        'Nothing you saved is ever locked. If a key is turned off, the app goes back to the free version and every drive stays on your phone, ready to view, change, print and back up.',
+        'Refunds: if you ask within 14 days of buying, we’ll refund the full price. Contact us, or ask Polar. A refund turns off the key. Nothing here limits refund rights the law gives you.',
+        'If we ever stop running the unlock service, phones already unlocked stay unlocked.'),
       h2('6. Our content and other people’s'),
       p('The VFD Vault name, logo and app belong to us. Parts written by others are used under their own licenses, listed with their full text on the Licenses page. Drive brand names belong to their owners.'),
       h2('7. No warranty'),

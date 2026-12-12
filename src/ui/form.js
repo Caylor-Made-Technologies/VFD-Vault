@@ -2,6 +2,7 @@
 // their own screen so every change lands in the history.
 import { newDrive, updateDetails, tagTaken, LIMITS, SERVICE, LIFECYCLE, MOTOR_FIELDS } from '../core/model.js';
 import { BRANDS } from '../core/templates.js';
+import { license } from '../license.js';
 import { h, Button, field, input, select, toast, ask, screenHead, section } from './dom.js';
 
 export function formView(app, drive) {
@@ -74,6 +75,8 @@ export function formView(app, drive) {
     f.tag.removeAttribute('aria-invalid');
     saving = true;
     const now = Date.now();
+    // The free limit, checked again at save (another tab may have added a drive meanwhile).
+    if (!editing && !license.canAdd(app.state.drives)) { saving = false; app.go('#/new'); return; }
     const next = editing ? updateDetails(app.state.drives.find((x) => x.id === drive.id) || drive, values(), now) : newDrive(values(), now);
     if (!next) { saving = false; error.textContent = 'That drive couldn’t be saved. Check the tag.'; return; }
     const ok = await app.putDrive(next);

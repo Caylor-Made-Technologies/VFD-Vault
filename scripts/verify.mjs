@@ -22,7 +22,7 @@ row('Built files match their sources', !stale.length, stale.length ? `rebuilt ${
 const tests = ['tests/js', 'tests/ui'].flatMap((d) => readdirSync(d).filter((f) => f.endsWith('.test.js')).map((f) => `${d}/${f}`));
 const floor = { lines: 95, branches: 85, functions: 90 };
 const r = spawnSync(process.execPath, ['--test', '--experimental-test-coverage',
-  '--test-coverage-include=src/core/**', '--test-coverage-include=src/store.js', '--test-coverage-include=src/ui/**', '--test-coverage-include=caylor-ui/vanilla/**',
+  '--test-coverage-include=src/core/**', '--test-coverage-include=src/store.js', '--test-coverage-include=src/license.js', '--test-coverage-include=src/ui/**', '--test-coverage-include=caylor-ui/vanilla/**',
   `--test-coverage-lines=${floor.lines}`, `--test-coverage-branches=${floor.branches}`, `--test-coverage-functions=${floor.functions}`,
   ...tests], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 const out = r.stdout + r.stderr;
@@ -47,7 +47,7 @@ row('Each data-logic file at 95% of lines', coreFiles.length > 0 && !thin.length
 // 3. budgets
 const chunk = gz('3d/drive-scene.js') / 1024;
 row('3D chunk (loads after first paint)', chunk < 160, `${chunk.toFixed(1)} KB gzip (budget 160)`);
-const first = ['index.html', 'app.css', 'ui/caylor-ui.css', 'src/app.js', 'src/store.js', 'src/ui/dom.js', 'src/ui/list.js', 'src/ui/reminders.js', 'src/ui/samples.js', 'src/core/state.js', 'src/core/model.js', 'caylor-ui/vanilla/ui.js'];
+const first = ['index.html', 'app.css', 'ui/caylor-ui.css', 'src/app.js', 'src/store.js', 'src/ui/dom.js', 'src/ui/list.js', 'src/ui/reminders.js', 'src/ui/samples.js', 'src/core/state.js', 'src/core/model.js', 'caylor-ui/vanilla/ui.js', 'src/license.js', 'src/config.js', 'src/core/license.js'];
 const firstKB = first.reduce((n, f) => n + gz(f), 0) / 1024;
 row('First screen code', firstKB < 60, `${firstKB.toFixed(1)} KB gzip for the drive list (budget 60)`);
 

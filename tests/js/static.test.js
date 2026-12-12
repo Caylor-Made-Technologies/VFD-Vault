@@ -48,7 +48,9 @@ test('the page keeps a strict CSP and never builds markup from strings', () => {
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
   assert.match(csp, /script-src 'self'(;|$)/);
   assert.match(csp, /style-src 'self'(;|$)/);
-  assert.match(csp, /connect-src 'self'/);
+  // The app talks to its own files and, for the paid unlock, its license server: nothing else.
+  const api = new URL(read('src/config.js').match(/api: '([^']+)'/)[1]);
+  assert.equal(csp.match(/connect-src ([^;]+)/)[1], `'self' ${api.origin}`);
   assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>/, 'no inline scripts');
   assert.doesNotMatch(html, /<style|\sstyle=/, 'no inline styles');
@@ -56,7 +58,9 @@ test('the page keeps a strict CSP and never builds markup from strings', () => {
   for (const f of walk('src')) {
     const code = read(f);
     assert.doesNotMatch(code, /\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=|\beval\(|new Function\(/, `${f} must not build markup or code from strings`);
-    assert.doesNotMatch(code, /https?:\/\/(?!www\.w3\.org)/, `${f} must not reach outside sites`);
+    // The one exception is the paid-unlock settings: the license server and the store's checkout link.
+    const rest = f.split('\\').join('/') === 'src/config.js' ? code.replace(/'https:\/\/(jtpkrjwyuxuiebocknpt\.supabase\.co|buy\.polar\.sh)\/[^']*'/g, "''") : code;
+    assert.doesNotMatch(rest, /https?:\/\/(?!www\.w3\.org)/, `${f} must not reach outside sites`);
   }
 });
 

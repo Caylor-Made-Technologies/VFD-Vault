@@ -4,6 +4,7 @@ import { h, icon, pill, agoPhrase, plural, EmptyState, Button, toast } from './d
 import { powerGauge, countUp } from './fx.js';
 import { sampleDrives } from './samples.js';
 import { backupReminder } from './reminders.js';
+import { license } from '../license.js';
 
 let lastQuery = '';
 let lastFilter = 'all';
@@ -74,6 +75,16 @@ export function listView(app) {
       } })));
   }
   if (samples) root.append(h('p', { class: 'muted small' }, 'Sample drives are marked. Remove them any time from More.'));
+  if (license.enforced && !license.unlocked) {
+    const used = license.used(drives);
+    if (used >= license.freeDrives) {
+      root.append(h('div', { class: 'notice notice-accent' }, icon('bolt', 18),
+        h('span', {}, `You’ve used your ${license.freeDrives} free drives. Everything here stays yours; unlock once to add more.`),
+        Button({ label: `Unlock for ${license.price}`, href: '#/unlock' })));
+    } else if (used) {
+      root.append(h('p', { class: 'muted small free-left' }, `${used} of ${license.freeDrives} free drives used. `, h('a', { href: '#/unlock' }, 'Unlock unlimited')));
+    }
+  }
 
   const counts = Object.fromEntries(FILTERS.map(([k, , fn]) => [k, drives.filter(fn).length]));
   if (!counts[lastFilter]) lastFilter = 'all';

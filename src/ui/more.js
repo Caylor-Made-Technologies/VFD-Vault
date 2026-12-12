@@ -10,6 +10,7 @@ import { backupReminder } from './reminders.js';
 import { h, icon, Button, Card, field, input, select, toast, ask, download, screenHead, section, plural, agoPhrase, fmtDateTime } from './dom.js';
 import { BUSINESS } from './pages.js';
 import { VERSION } from '../version.js';
+import { licenseLine } from './unlock.js';
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 const hasData = (app) => app.state.drives.length > 0 || (app.state.unreadable?.length || 0) > 0;
@@ -32,6 +33,8 @@ export function moreView(app) {
   root.append(section('You', Card({}, h('div', { class: 'grid' },
     field('Your name', name, { wide: true, hint: 'Filled in as “changed by” when you save settings. Stays on this phone.' }),
     field('Theme', theme, { wide: true })))));
+
+  root.append(section('VFD Vault unlock', licenseLine(app)));
 
   // backups
   const restoreIn = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', id: 'restore-in', tabindex: '-1', 'aria-label': 'Choose a backup file' });

@@ -7,6 +7,7 @@ import { disposeHero } from './ui/hero.js';
 import { mountCircuit, mountRipple, refreshCircuit, burst, powerGauge } from './ui/fx.js';
 
 import { VERSION, TERMS_DATE } from './version.js';
+import { license } from './license.js';
 export { VERSION };
 
 const store = createStore();
@@ -79,7 +80,8 @@ function banner() {
 // ---------- routes ----------
 const ROUTES = [
   [/^#?\/?$/, () => import('./ui/list.js').then((m) => m.listView(app)), 'drives'],
-  [/^#\/new$/, () => import('./ui/form.js').then((m) => m.formView(app, null)), 'new'],
+  // Past the free limit, Add drive shows the way to unlock instead of the form (nothing saved is ever locked).
+  [/^#\/new$/, () => (license.canAdd(app.state.drives) ? import('./ui/form.js').then((m) => m.formView(app, null)) : import('./ui/unlock.js').then((m) => m.unlockView(app, { reason: 'limit' }))), 'new'],
   [/^#\/drive\/([a-z0-9]+)$/, (id) => withDrive(id, (d) => import('./ui/drive.js').then((m) => m.driveView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/edit$/, (id) => withDrive(id, (d) => import('./ui/form.js').then((m) => m.formView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/settings$/, (id) => withDrive(id, (d) => import('./ui/editor.js').then((m) => m.editorView(app, d))), 'drives'],
@@ -87,6 +89,7 @@ const ROUTES = [
   [/^#\/drive\/([a-z0-9]+)\/history$/, (id) => withDrive(id, (d) => import('./ui/history.js').then((m) => m.historyView(app, d))), 'drives'],
   [/^#\/drive\/([a-z0-9]+)\/print$/, (id) => withDrive(id, (d) => import('./ui/print.js').then((m) => m.printView(app, [d]))), 'drives'],
   [/^#\/print$/, () => import('./ui/print.js').then((m) => m.printView(app, null)), 'drives'],
+  [/^#\/unlock(?:\?.*)?$/, () => import('./ui/unlock.js').then((m) => m.unlockView(app)), 'more'],
   [/^#\/more$/, () => import('./ui/more.js').then((m) => m.moreView(app)), 'more'],
   [/^#\/(privacy|terms|about|licenses)$/, (page) => import('./ui/pages.js').then((m) => m.pageView(app, page)), 'more'],
 ];
@@ -252,7 +255,7 @@ function agreeScreen() {
     h('div', { class: 'welcome-art' }, powerGauge()),
     h('p', { class: 'eyebrow' }, 'Every brand. Offline.'),
     h('h1', { tabindex: '-1', class: 'hero-title' }, 'Welcome to VFD Vault'),
-    h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free, works offline, and your records stay on your phone unless you back them up, export, share, print or copy them.'),
+    h('p', {}, 'Keep every drive’s settings, wiring and faults on your phone, ready at the panel. It’s free for up to three drives, works offline, and your records stay on your phone unless you back them up, export, share, print or copy them.'),
     h('p', { class: 'notice' }, 'VFD Vault is a record-keeping aid. Always check a setting against the drive and its manual before you use it, and follow lockout/tagout.'),
     h('p', {}, 'By tapping Agree and get started, you agree to the ', h('a', { href: '#/terms' }, 'Terms of use'), ', which include a disclaimer of warranties and a $100 limit on liability. See how the ', h('a', { href: '#/privacy' }, 'Privacy policy'), ' handles your data.'),
     go);
@@ -265,6 +268,10 @@ async function boot() {
   const r = loadState(raw);
   app.state = r.state;
   app.readOnly = !!r.tooNew;
+  await license.start().catch(() => {});
+  // A quiet check that unlocks or locks this phone redraws the list or More, which show it. The unlock
+  // screen updates itself, and no screen being typed in is ever redrawn.
+  license.onChange(() => { if (booted && /^(#\/?)?$|^#\/more$/.test(location.hash)) render(); });
   applyTheme();
   mountCircuit();
   mountRipple();
@@ -287,4 +294,4 @@ function watchForUpdates(sw) {
 boot().catch(showCrash);
 
 // For tests: the running app (read-only use).
-window.__vfd = { app, render, VERSION, Button };
+window.__vfd = { app, render, VERSION, Button, license };
